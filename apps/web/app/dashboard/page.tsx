@@ -1,48 +1,31 @@
 "use client"
 
-import { useEffect, useState } from "react"
-import { useRouter } from "next/navigation"
-import { Button } from "@components/button"
-import { getMe, logout, type Session } from "@/features/auth/api"
+import { ActivityIcon } from "lucide-react"
 
-// Placeholder: proves the session works end to end. Replaced by the real
-// dashboard in a later phase.
-export default function DashboardPage() {
-  const router = useRouter()
-  const [session, setSession] = useState<Session | null>(null)
-  const [failed, setFailed] = useState(false)
+import { EmptyState } from "@components/empty-state"
+import { useSession } from "@/features/dashboard/session"
 
-  useEffect(() => {
-    let active = true
-    getMe()
-      .then((result) => {
-        if (active) setSession(result)
-      })
-      .catch(() => {
-        if (active) setFailed(true)
-      })
-    return () => {
-      active = false
-    }
-  }, [])
-
-  async function handleLogout() {
-    await logout()
-    router.replace("/login")
-  }
-
-  if (failed) return <p className="p-6 text-sm">Could not load your session.</p>
-  if (session === null) return <p className="p-6 text-sm">Loading…</p>
+// The shell (nav, header, command palette, session loading) lives in app/dashboard/layout.tsx.
+// This page proves the session works end to end; the incident list replaces the empty state
+// in a later phase.
+export default function OverviewPage() {
+  const { user, organization } = useSession()
 
   return (
-    <div className="space-y-4 p-6 text-sm">
-      <p>
-        Signed in as <strong>{session.user.displayName}</strong> (
-        {session.user.role}) in <strong>{session.organization.name}</strong>.
-      </p>
-      <Button variant="outline" onClick={handleLogout}>
-        Sign out
-      </Button>
+    <div className="flex flex-col gap-6">
+      <header className="flex flex-col gap-1">
+        <h1 className="text-xl font-semibold tracking-tight">Overview</h1>
+        <p className="text-sm text-muted-foreground">
+          Signed in as <span className="font-medium text-foreground">{user.displayName}</span>,{" "}
+          <span className="capitalize">{user.role.toLowerCase()}</span> in{" "}
+          <span className="font-medium text-foreground">{organization.name}</span>.
+        </p>
+      </header>
+      <EmptyState
+        icon={<ActivityIcon />}
+        title="No incidents yet"
+        description="When your team opens an incident it will show up here, with its severity, status and owner. Nothing needs your attention right now."
+      />
     </div>
   )
 }

@@ -12,8 +12,11 @@ import {
 } from "@components/card"
 import { Field, FieldError, FieldGroup, FieldLabel } from "@components/field"
 import { Input } from "@components/input"
+import { PasswordInput } from "@components/password-input"
 import { useRegisterForm } from "@/features/auth/hooks"
 
+// Same rules as the sign-in form, plus coaching for the new password: a live checklist that
+// mirrors the server's rules (8+ characters), a strength estimate, and a generated option.
 export default function RegisterPage() {
   const { form, onSubmit } = useRegisterForm()
   const { errors, isSubmitting } = form.formState
@@ -29,7 +32,12 @@ export default function RegisterPage() {
         </CardDescription>
       </CardHeader>
       <CardContent>
-        <form id="register-form" onSubmit={onSubmit} noValidate>
+        <form
+          id="register-form"
+          onSubmit={onSubmit}
+          noValidate
+          aria-describedby={errors.root ? "register-form-error" : undefined}
+        >
           <FieldGroup>
             <Field data-invalid={errors.organizationName !== undefined}>
               <FieldLabel htmlFor="organization-name">
@@ -40,9 +48,15 @@ export default function RegisterPage() {
                 autoComplete="organization"
                 placeholder="Acme Inc"
                 aria-invalid={errors.organizationName !== undefined}
+                aria-describedby={
+                  errors.organizationName ? "organization-name-error" : undefined
+                }
                 {...form.register("organizationName")}
               />
-              <FieldError errors={[errors.organizationName]} />
+              <FieldError
+                id="organization-name-error"
+                errors={[errors.organizationName]}
+              />
             </Field>
 
             <Field data-invalid={errors.displayName !== undefined}>
@@ -52,9 +66,12 @@ export default function RegisterPage() {
                 autoComplete="name"
                 placeholder="Alex Rivera"
                 aria-invalid={errors.displayName !== undefined}
+                aria-describedby={
+                  errors.displayName ? "display-name-error" : undefined
+                }
                 {...form.register("displayName")}
               />
-              <FieldError errors={[errors.displayName]} />
+              <FieldError id="display-name-error" errors={[errors.displayName]} />
             </Field>
 
             <Field data-invalid={errors.email !== undefined}>
@@ -62,28 +79,40 @@ export default function RegisterPage() {
               <Input
                 id="email"
                 type="email"
+                inputMode="email"
                 autoComplete="email"
+                autoCapitalize="none"
+                spellCheck={false}
                 placeholder="you@example.com"
                 aria-invalid={errors.email !== undefined}
+                aria-describedby={errors.email ? "email-error" : undefined}
                 {...form.register("email")}
               />
-              <FieldError errors={[errors.email]} />
+              <FieldError id="email-error" errors={[errors.email]} />
             </Field>
 
             <Field data-invalid={errors.password !== undefined}>
               <FieldLabel htmlFor="password">Password</FieldLabel>
-              <Input
+              <PasswordInput
                 id="password"
-                type="password"
-                autoComplete="new-password"
-                placeholder="At least 8 characters"
+                autocompleteMode="new"
+                showStrength
+                minLength={8}
+                onGenerate={(generated) =>
+                  form.setValue("password", generated, {
+                    shouldDirty: true,
+                    shouldTouch: true,
+                    shouldValidate: true,
+                  })
+                }
                 aria-invalid={errors.password !== undefined}
+                aria-describedby={errors.password ? "password-error" : undefined}
                 {...form.register("password")}
               />
-              <FieldError errors={[errors.password]} />
+              <FieldError id="password-error" errors={[errors.password]} />
             </Field>
 
-            <FieldError errors={[errors.root]} />
+            <FieldError id="register-form-error" errors={[errors.root]} />
           </FieldGroup>
         </form>
       </CardContent>
@@ -92,15 +121,16 @@ export default function RegisterPage() {
           type="submit"
           form="register-form"
           className="w-full"
-          disabled={isSubmitting}
+          loading={isSubmitting}
+          loadingLabel="Creating account…"
         >
-          {isSubmitting ? "Creating account…" : "Create account"}
+          Create account
         </Button>
         <p className="text-sm text-muted-foreground">
           Already have an account?{" "}
           <Link
             href="/login"
-            className="text-foreground underline-offset-4 hover:underline"
+            className="focus-ring rounded-sm text-foreground underline underline-offset-4"
           >
             Sign in
           </Link>
