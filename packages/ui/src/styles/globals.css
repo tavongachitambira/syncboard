@@ -422,14 +422,14 @@
   --sev-medium: oklch(0.5 0.03 225);
   --sev-low: oklch(0.52 0.015 225);
 
-  /* Charts: one accent + context grey; categorical 1-5 for multi-series only. */
+  /* Charts: single series = chart-focus (brand teal); context = grey; multi-series use the fixed-order categorical 1-5 (blue, orange, aqua, yellow, magenta), validated by the dataviz script in light AND dark (CVD, lightness band, chroma, 3:1). Never reorder or cycle; the 6th+ series folds into Other. */
   --chart-focus: oklch(0.52 0.088 190);
   --chart-context: oklch(0.62 0.01 225);
-  --chart-1: oklch(0.52 0.088 190);
-  --chart-2: oklch(0.52 0.15 295);
-  --chart-3: oklch(0.55 0.11 80);
-  --chart-4: oklch(0.55 0.17 350);
-  --chart-5: oklch(0.52 0.14 255);
+  --chart-1: oklch(0.592 0.171 254.8);
+  --chart-2: oklch(0.647 0.177 44.4);
+  --chart-3: oklch(0.616 0.115 171.9);
+  --chart-4: oklch(0.634 0.129 76.3);
+  --chart-5: oklch(0.648 0.144 355.6);
 
   /* Presence: 8 identity colours, AA with white text and >=3:1 against both canvases. */
   --presence-0: oklch(0.535 0.145 250);
@@ -521,11 +521,11 @@
 
   --chart-focus: oklch(0.75 0.07 190);
   --chart-context: oklch(0.59 0.01 225);
-  --chart-1: oklch(0.75 0.07 190);
-  --chart-2: oklch(0.74 0.095 295);
-  --chart-3: oklch(0.8 0.09 80);
-  --chart-4: oklch(0.76 0.11 350);
-  --chart-5: oklch(0.74 0.09 255);
+  --chart-1: oklch(0.636 0.168 253.6);
+  --chart-2: oklch(0.661 0.177 43.7);
+  --chart-3: oklch(0.652 0.126 172.7);
+  --chart-4: oklch(0.698 0.146 74.8);
+  --chart-5: oklch(0.641 0.192 358.4);
 
   /* A near-black canvas keeps shadows visible. */
   --elev-rest: 0 1px 3px oklch(0 0 0 / 0.4), 0 14px 32px -10px oklch(0 0 0 / 0.5);
