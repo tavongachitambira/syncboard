@@ -7,7 +7,12 @@ import { useOptimisticValue } from "@workspace/ui/hooks/use-optimistic-value"
 import { applyMove } from "@workspace/ui/lib/reorder"
 
 import { Button } from "@components/button"
-import { DangerZone, HoldToConfirmButton, TypeToConfirmDialog } from "@components/danger-zone"
+import {
+  DangerZone,
+  DangerZoneItem,
+  HoldToConfirmButton,
+  TypeToConfirmDialog,
+} from "@components/danger-zone"
 import { DragHandle, DragItem, DragRoot, DropZone } from "@components/drag"
 import { InlineEdit } from "@components/inline-edit"
 import { OpStateIndicator, OptimisticRow } from "@components/optimistic"
@@ -133,10 +138,13 @@ function OptimisticDemo() {
         checked={fail}
         onCheckedChange={setFail}
       />
-      <DemoRow className="gap-4">
-        <OpStateIndicator state="PENDING" />
-        <OpStateIndicator state="CONFIRMED" />
-        <OpStateIndicator state="FAILED" />
+      <DemoRow className="gap-6">
+        {(["PENDING", "CONFIRMED", "FAILED"] as const).map((state) => (
+          <span key={state} className="inline-flex items-center gap-2 text-xs text-muted-foreground">
+            <OpStateIndicator state={state} />
+            {state.charAt(0) + state.slice(1).toLowerCase()}
+          </span>
+        ))}
       </DemoRow>
     </div>
   )
@@ -200,18 +208,11 @@ function DangerDemo() {
   const [open, setOpen] = useState(false)
   return (
     <>
-      <DangerZone
-        title="Danger zone"
-        description="These affect everyone in the organization."
-      >
-        <div className="flex flex-col gap-4">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="flex max-w-md flex-col gap-0.5">
-              <p className="text-sm font-medium">Archive resolved incidents</p>
-              <p className="text-sm text-muted-foreground">
-                They stay searchable. Press and hold the button to confirm.
-              </p>
-            </div>
+      <DangerZone title="Danger zone" description="These affect everyone in the organization.">
+        <DangerZoneItem
+          title="Archive resolved incidents"
+          description="They stay searchable. Press and hold the button to confirm."
+          action={
             <HoldToConfirmButton
               variant="destructive"
               hint="Hold to archive"
@@ -219,19 +220,17 @@ function DangerDemo() {
             >
               Archive resolved
             </HoldToConfirmButton>
-          </div>
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="flex max-w-md flex-col gap-0.5">
-              <p className="text-sm font-medium">Delete this workspace</p>
-              <p className="text-sm text-muted-foreground">
-                You will be asked to type its name first.
-              </p>
-            </div>
+          }
+        />
+        <DangerZoneItem
+          title="Delete this workspace"
+          description="You will be asked to type its name first."
+          action={
             <Button variant="destructive" onClick={() => setOpen(true)}>
               Delete workspace
             </Button>
-          </div>
-        </div>
+          }
+        />
       </DangerZone>
       <TypeToConfirmDialog
         open={open}

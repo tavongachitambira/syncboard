@@ -454,6 +454,21 @@ function SettingsRow({
     .toLowerCase()
   const matches = tokens.every((token) => haystack.includes(token))
   const labelContent = highlightLabel(label, tokens)
+  // Beside the control on a normal row; on the label line of a stacked row, so it never
+  // sits in front of a wide control.
+  const resetButton =
+    changed && onReset ? (
+      <Tip label="Reset to default">
+        <Button
+          variant="ghost"
+          size="icon-sm"
+          aria-label={`Reset ${label} to default`}
+          onClick={onReset}
+        >
+          <RotateCcwIcon />
+        </Button>
+      </Tip>
+    ) : null
 
   return (
     <div
@@ -481,22 +496,12 @@ function SettingsRow({
               Changed<span className="sr-only"> from default</span>
             </span>
           ) : null}
+          {stacked && resetButton ? <span className="ms-auto">{resetButton}</span> : null}
         </div>
         {description ? <p className="text-sm text-muted-foreground">{description}</p> : null}
       </div>
-      <div className="flex shrink-0 items-center gap-1.5">
-        {changed && onReset ? (
-          <Tip label="Reset to default">
-            <Button
-              variant="ghost"
-              size="icon-sm"
-              aria-label={`Reset ${label} to default`}
-              onClick={onReset}
-            >
-              <RotateCcwIcon />
-            </Button>
-          </Tip>
-        ) : null}
+      <div className={cn("flex items-center gap-1.5", stacked ? "w-full" : "shrink-0")}>
+        {stacked ? null : resetButton}
         {children}
       </div>
     </div>

@@ -27,7 +27,7 @@ export function Charts() {
           <MetricCard
             label="Open incidents"
             value="12"
-            delta={-14.3}
+            delta={-0.143}
             deltaLabel="vs last week"
             goodWhen="down"
             spark={OPEN_TREND}
@@ -36,7 +36,7 @@ export function Charts() {
           <MetricCard
             label="Median time to resolve"
             value="38 min"
-            delta={12.4}
+            delta={0.124}
             deltaLabel="vs last week"
             goodWhen="down"
             spark={TTR_TREND}
@@ -45,7 +45,7 @@ export function Charts() {
           <MetricCard
             label="Resolved this week"
             value="41"
-            delta={5.1}
+            delta={0.051}
             deltaLabel="vs last week"
             goodWhen="up"
             spark={RESOLVED}
@@ -92,14 +92,14 @@ export function Charts() {
         note="Bars are at most 24px wide with a rounded data end and a square baseline. Ranked bars put the label next to the value so nothing needs a legend."
       >
         <BarChart
-          title="Incidents by severity"
+          title="Incidents by team"
           description="Per week, stacked"
           labels={WEEKS}
           series={[
-            { id: "critical", label: "Critical", values: [1, 2, 1, 2] },
-            { id: "high", label: "High", values: [4, 3, 5, 4] },
-            { id: "medium", label: "Medium", values: [7, 6, 8, 6] },
-            { id: "low", label: "Low", values: [5, 6, 4, 7] },
+            { id: "platform", label: "Platform", values: [5, 4, 6, 5] },
+            { id: "payments", label: "Payments", values: [4, 5, 3, 6] },
+            { id: "search", label: "Search", values: [6, 5, 7, 4] },
+            { id: "mobile", label: "Mobile", values: [2, 3, 2, 4] },
           ]}
           stacked
           unit="incidents"

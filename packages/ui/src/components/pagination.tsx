@@ -54,7 +54,7 @@ type LinkComponent = React.ElementType
 
 const pageItem = [
   "focus-ring inline-flex h-8 min-w-8 items-center justify-center gap-1 rounded-control px-2 text-sm font-medium text-foreground select-none pointer-coarse:h-11 pointer-coarse:min-w-11",
-  "ready:hover:bg-muted aria-current:bg-accent aria-current:font-semibold",
+  "ready:hover:bg-muted aria-[current=page]:bg-accent aria-[current=page]:font-semibold",
   "aria-disabled:bg-transparent aria-disabled:text-subtle",
   "[&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
 ].join(" ")

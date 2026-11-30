@@ -240,7 +240,7 @@ function MaskDemo() {
 
 function RangeDemo() {
   const [threshold, setThreshold] = useState([40])
-  const [band, setBand] = useState([20, 80])
+  const [band, setBand] = useState([9, 17])
   const [rating, setRating] = useState(3)
   const [half, setHalf] = useState(3.5)
   return (
@@ -257,7 +257,7 @@ function RangeDemo() {
         withInput
       />
       <SliderField
-        label="Quiet hours"
+        label="Working hours"
         min={0}
         max={24}
         step={1}

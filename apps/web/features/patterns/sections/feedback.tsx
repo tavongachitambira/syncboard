@@ -1,7 +1,7 @@
 "use client"
 
 import { useState } from "react"
-import { InboxIcon, LinkIcon, SearchXIcon, TrashIcon } from "lucide-react"
+import { CircleCheckIcon, InboxIcon, LinkIcon, SearchXIcon, TrashIcon } from "lucide-react"
 
 import { Badge } from "@components/badge"
 import { Banner } from "@components/banner"
@@ -149,6 +149,7 @@ export function Feedback() {
           />
           <EmptyState
             variant="all-clear"
+            icon={<CircleCheckIcon />}
             title="All clear"
             description="Nothing needs your attention right now."
           />
