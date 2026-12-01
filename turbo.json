@@ -5,6 +5,7 @@
     "build": {
       "dependsOn": ["^build"],
       "inputs": ["$TURBO_DEFAULT$", ".env*"],
+      "env": ["NODE_ENV", "ENABLE_PATTERN_GALLERY"],
       "outputs": [".next/**", "!.next/cache/**"]
     },
     "lint": {

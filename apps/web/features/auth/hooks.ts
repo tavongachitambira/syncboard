@@ -71,6 +71,10 @@ export function useRegisterForm() {
   const router = useRouter()
   const form = useForm<RegisterValues, unknown, RegisterInput>({
     resolver: zodResolver(registerSchema),
+    // Validate a field when the person leaves it, then keep it fresh as they fix it. Never
+    // scold while they are still typing a first answer.
+    mode: "onTouched",
+    reValidateMode: "onChange",
     defaultValues: {
       organizationName: "",
       displayName: "",
@@ -96,6 +100,8 @@ export function useLoginForm() {
   const router = useRouter()
   const form = useForm<LoginValues, unknown, LoginInput>({
     resolver: zodResolver(loginSchema),
+    mode: "onTouched",
+    reValidateMode: "onChange",
     defaultValues: { email: "", password: "" },
   })
 
