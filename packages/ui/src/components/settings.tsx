@@ -7,7 +7,7 @@ import { cn } from "@workspace/ui/lib/utils"
 import { highlightParts } from "@workspace/ui/lib/fuzzy"
 import { Button } from "@workspace/ui/components/button"
 import { Input } from "@workspace/ui/components/input"
-import { Kbd } from "@workspace/ui/components/kbd"
+import { Kbd, useIsApple } from "@workspace/ui/components/kbd"
 import { toast } from "@workspace/ui/components/sonner"
 import { Tip } from "@workspace/ui/components/tooltip"
 
@@ -115,6 +115,7 @@ type SaveBarForm = {
 }
 
 function SettingsSaveBar({ form, className }: { form: SaveBarForm; className?: string }) {
+  const apple = useIsApple()
   const latest = React.useRef(form)
   React.useEffect(() => {
     latest.current = form
@@ -169,7 +170,7 @@ function SettingsSaveBar({ form, className }: { form: SaveBarForm; className?: s
         <Button loading={form.saving} onClick={() => void form.save()}>
           Save changes
           <Kbd className="ms-1 border-primary-foreground/30 bg-transparent text-primary-foreground pointer-coarse:hidden">
-            ⌘S
+            {apple ? "⌘S" : "Ctrl S"}
           </Kbd>
         </Button>
       </div>

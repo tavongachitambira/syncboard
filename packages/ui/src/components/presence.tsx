@@ -104,14 +104,14 @@ function PresenceStack({
               key={person.id}
               person={person}
               size={size}
-              className={index > 0 ? "-ms-1.5" : undefined}
+              className={index > 0 ? "-ms-1" : undefined}
             />
           ))}
           {hidden > 0 ? (
             <span
               aria-hidden="true"
               className={cn(
-                "-ms-1.5 grid place-items-center rounded-full bg-secondary text-2xs font-medium text-secondary-foreground ring-2 ring-background",
+                "-ms-1 grid place-items-center rounded-full bg-secondary text-2xs font-medium text-secondary-foreground ring-2 ring-background",
                 CHIP[size]
               )}
             >

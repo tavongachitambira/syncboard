@@ -133,6 +133,7 @@ function TableRow({
   selected,
   onToggleSelect,
   onClick,
+  onMouseDown,
   ...props
 }: TableRowProps) {
   const selectable = onToggleSelect !== undefined || selected !== undefined
@@ -141,6 +142,19 @@ function TableRow({
       data-slot="table-row"
       data-selected={selected ? "true" : undefined}
       aria-selected={selectable ? Boolean(selected) : undefined}
+      onMouseDown={(event) => {
+        onMouseDown?.(event)
+        // Shift-click selects a range of rows. Without this the browser also extends a text
+        // selection across them, which highlights the cells and makes the click below think
+        // the person was selecting text.
+        if (
+          event.shiftKey &&
+          onToggleSelect &&
+          !(event.target as HTMLElement).closest(INTERACTIVE)
+        ) {
+          event.preventDefault()
+        }
+      }}
       onClick={(event) => {
         onClick?.(event)
         if (event.defaultPrevented || !onToggleSelect) return

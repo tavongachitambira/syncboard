@@ -510,17 +510,20 @@ function FileDropzone({
 /* ------------------------------------------------------------------ */
 /* Queue                                                               */
 
+/** The image itself, or the file glyph when there is no preview or the image won't decode. */
+function Thumbnail({ url }: { url: string | null }) {
+  const [broken, setBroken] = React.useState(false)
+  if (!url || broken) return <FileIcon aria-hidden="true" className="size-4" />
+  return <img src={url} alt="" className="size-full object-cover" onError={() => setBroken(true)} />
+}
+
 function UploadRow({ item, uploads }: { item: UploadItem; uploads: Uploads }) {
   const percent = item.file.size > 0 ? Math.round((item.loaded / item.file.size) * 100) : 0
   const running = item.status === "uploading" || item.status === "queued"
   return (
     <li data-slot="upload-row" data-status={item.status} className="flex items-center gap-3 p-3">
       <span className="grid size-10 shrink-0 place-items-center overflow-hidden rounded-control border border-border bg-secondary text-muted-foreground">
-        {item.previewUrl ? (
-          <img src={item.previewUrl} alt="" className="size-full object-cover" />
-        ) : (
-          <FileIcon aria-hidden="true" className="size-4" />
-        )}
+        <Thumbnail url={item.previewUrl} />
       </span>
       <div className="flex min-w-0 flex-1 flex-col gap-1">
         <p className="truncate text-sm font-medium" title={item.file.name}>
