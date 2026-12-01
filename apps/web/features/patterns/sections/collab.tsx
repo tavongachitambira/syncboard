@@ -1,6 +1,6 @@
 "use client"
 
-import { useState } from "react"
+import { useEffect, useRef, useState } from "react"
 import { ArchiveIcon, PinIcon } from "lucide-react"
 import { useAutosave, type AutosaveStatus } from "@workspace/ui/hooks/use-autosave"
 import { useOptimisticValue } from "@workspace/ui/hooks/use-optimistic-value"
@@ -16,7 +16,15 @@ import {
 import { DragHandle, DragItem, DragRoot, DropZone } from "@components/drag"
 import { InlineEdit } from "@components/inline-edit"
 import { OpStateIndicator, OptimisticRow } from "@components/optimistic"
-import { LockOutline, PresenceStack, SyncPulse, TypingIndicator } from "@components/presence"
+import {
+  CursorLayer,
+  FollowBanner,
+  LockOutline,
+  PresenceStack,
+  SyncPulse,
+  TypingIndicator,
+  type CursorData,
+} from "@components/presence"
 import { SaveStatus } from "@components/save-status"
 import { toast } from "@components/sonner"
 import { StatusBadge } from "@components/status"
@@ -164,6 +172,64 @@ const COLUMNS = [
   { id: "done", label: "Done" },
 ] as const
 
+function CursorsDemo() {
+  const area = useRef<HTMLDivElement>(null)
+  const [cursors, setCursors] = useState<CursorData[]>([])
+  const [following, setFollowing] = useState(false)
+
+  useEffect(() => {
+    const started = Date.now()
+    const timer = window.setInterval(() => {
+      const box = area.current?.getBoundingClientRect()
+      if (!box) return
+      const t = (Date.now() - started) / 1000
+      const now = Date.now()
+      setCursors([
+        {
+          id: "u2",
+          name: "Tomás Ruiz",
+          x: box.width * (0.5 + 0.35 * Math.sin(t * 0.8)),
+          y: box.height * (0.5 + 0.3 * Math.cos(t * 1.1)),
+          updatedAt: now,
+        },
+        {
+          id: "u3",
+          name: "Amara Okafor",
+          x: box.width * (0.5 + 0.3 * Math.cos(t * 0.6)),
+          y: box.height * (0.5 + 0.35 * Math.sin(t * 0.9 + 1)),
+          updatedAt: now,
+        },
+        // Stopped moving when the page loaded, so it fades to idle after a few seconds.
+        { id: "u4", name: "Jun Park", x: box.width * 0.18, y: box.height * 0.78, updatedAt: started },
+      ])
+    }, 100)
+    return () => window.clearInterval(timer)
+  }, [])
+
+  return (
+    <div className="flex flex-col gap-3">
+      {following ? (
+        <FollowBanner person={PEOPLE[1]} onStop={() => setFollowing(false)} />
+      ) : (
+        <DemoRow>
+          <Button size="sm" variant="outline" onClick={() => setFollowing(true)}>
+            Follow Tomás
+          </Button>
+          <DemoLabel>Shows a banner with a visible way to stop.</DemoLabel>
+        </DemoRow>
+      )}
+      <div
+        ref={area}
+        className="relative h-52 overflow-hidden rounded-card border border-border bg-background p-3 text-sm text-muted-foreground"
+      >
+        Simulated collaborators drift across this canvas. Each cursor carries a name label;
+        a cursor that stops moving fades out.
+        <CursorLayer cursors={cursors} />
+      </div>
+    </div>
+  )
+}
+
 function BoardDemo() {
   const [columns, setColumns] = useState<Record<string, string[]>>({
     triage: ["INC-251", "INC-250"],
@@ -279,6 +345,14 @@ export function Collaboration() {
             Customer impact: payments fail for roughly 4% of checkouts.
           </div>
         </LockOutline>
+      </PatternBlock>
+
+      <PatternBlock
+        id="live-cursors"
+        title="Live cursors"
+        note="Cursors glide between updates instead of jumping, are labelled by name, and fade when idle. Presence is also on screen as avatars, so cursors are never the only signal."
+      >
+        <CursorsDemo />
       </PatternBlock>
 
       <PatternBlock

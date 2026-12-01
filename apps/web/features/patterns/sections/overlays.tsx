@@ -27,6 +27,19 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "@components/dialog"
+import {
+  ContextMenu,
+  ContextMenuContent,
+  ContextMenuItem,
+  ContextMenuRadioGroup,
+  ContextMenuRadioItem,
+  ContextMenuSeparator,
+  ContextMenuShortcut,
+  ContextMenuSub,
+  ContextMenuSubContent,
+  ContextMenuSubTrigger,
+  ContextMenuTrigger,
+} from "@components/context-menu"
 import { Popover, PopoverContent, PopoverTrigger } from "@components/popover"
 import {
   ResponsiveDialog,
@@ -188,6 +201,46 @@ function SheetDemo() {
   )
 }
 
+function ContextMenuDemo() {
+  const [severity, setSeverity] = useState("high")
+  return (
+    <ContextMenu>
+      <ContextMenuTrigger asChild>
+        <div className="flex h-20 select-none items-center justify-center rounded-card border border-dashed border-border-strong bg-background px-4 text-center text-sm text-muted-foreground">
+          Right-click here, or long-press on a touch screen
+        </div>
+      </ContextMenuTrigger>
+      <ContextMenuContent>
+        <ContextMenuItem onSelect={() => void toast.info("Rename")}>
+          <PencilIcon />
+          Rename
+          <ContextMenuShortcut>R</ContextMenuShortcut>
+        </ContextMenuItem>
+        <ContextMenuItem onSelect={() => void toast.success("Link copied")}>
+          <CopyIcon />
+          Copy link
+        </ContextMenuItem>
+        <ContextMenuSub>
+          <ContextMenuSubTrigger>Set severity</ContextMenuSubTrigger>
+          <ContextMenuSubContent>
+            <ContextMenuRadioGroup value={severity} onValueChange={setSeverity}>
+              <ContextMenuRadioItem value="critical">Critical</ContextMenuRadioItem>
+              <ContextMenuRadioItem value="high">High</ContextMenuRadioItem>
+              <ContextMenuRadioItem value="medium">Medium</ContextMenuRadioItem>
+              <ContextMenuRadioItem value="low">Low</ContextMenuRadioItem>
+            </ContextMenuRadioGroup>
+          </ContextMenuSubContent>
+        </ContextMenuSub>
+        <ContextMenuSeparator />
+        <ContextMenuItem variant="destructive" onSelect={() => void toast.error("Delete is a demo")}>
+          <TrashIcon />
+          Delete
+        </ContextMenuItem>
+      </ContextMenuContent>
+    </ContextMenu>
+  )
+}
+
 export function Overlays() {
   return (
     <PatternGroup
@@ -264,8 +317,9 @@ export function Overlays() {
               },
             ]}
           />
-          <DemoLabel>Right-click or long-press works in tables; this one is the visible button.</DemoLabel>
+          <DemoLabel>The visible button is the real path; right-click is the shortcut.</DemoLabel>
         </DemoRow>
+        <ContextMenuDemo />
       </PatternBlock>
     </PatternGroup>
   )
