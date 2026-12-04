@@ -17,7 +17,14 @@ export const ErrorCode = {
   MEMBER_NOT_FOUND: "MEMBER_NOT_FOUND",
   ORGANIZATION_NOT_FOUND: "ORGANIZATION_NOT_FOUND",
   CONFLICT: "CONFLICT",
+  // An Idempotency-Key was sent again with a different request body.
+  IDEMPOTENCY_KEY_REUSED: "IDEMPOTENCY_KEY_REUSED",
+  // The request behind this Idempotency-Key is still being processed.
+  REQUEST_IN_PROGRESS: "REQUEST_IN_PROGRESS",
   RATE_LIMITED: "RATE_LIMITED",
+  // The server is shedding load or a dependency is down; retry after the
+  // Retry-After header.
+  SERVICE_UNAVAILABLE: "SERVICE_UNAVAILABLE",
   INTERNAL_ERROR: "INTERNAL_ERROR",
 } as const
 export type ErrorCode = (typeof ErrorCode)[keyof typeof ErrorCode]

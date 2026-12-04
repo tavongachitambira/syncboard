@@ -79,6 +79,15 @@ enum InvitationStatus {
   REVOKED
 }
 
+// Internal to apps/api (saga recovery); not part of the wire contract.
+enum SagaState {
+  RUNNING
+  COMPLETED
+  COMPENSATING
+  COMPENSATED
+  FAILED
+}
+
 model Organization {
   id        String   @id @default(uuid())
   name      String
@@ -92,6 +101,8 @@ model Organization {
   invitations   Invitation[]
   apiKeys       ApiKey[]
   notifications Notification[]
+  auditLogs     AuditLog[]
+  incidentStats IncidentStat[]
 }
 
 model User {
@@ -160,6 +171,10 @@ model Incident {
   @@index([serviceId, status])
   @@index([severity])
   @@index([updatedAt])
+  // Serve the default incident list (newest first, id as the tiebreaker) for
+  // one organization without a sort step.
+  @@index([organizationId, updatedAt(sort: Desc), id])
+  @@index([organizationId, createdAt(sort: Desc), id])
 }
 
 model IncidentAssignee {
@@ -284,4 +299,106 @@ model Invitation {
 
   @@index([organizationId])
   @@index([email])
+}
+
+// ── Messaging and derived data ────────────────────────────────────────────────
+// State changes are published reliably (OutboxEvent), applied once per consumer
+// (ProcessedMessage), recorded (AuditLog), summarised (IncidentStat) and, when
+// they span systems, coordinated (SagaInstance).
+
+// Transactional outbox. A domain event is inserted in the same transaction as
+// the change that caused it, and the relay publishes unpublished rows to the
+// event stream. The stream is only a transport; this table is the record, so it
+// has no foreign keys: an event must outlive the row it describes (service
+// deleted, member removed).
+model OutboxEvent {
+  id             String    @id @default(uuid())
+  type           String
+  organizationId String
+  aggregateType  String
+  aggregateId    String
+  actorId        String?
+  // The event's own payload; the relay rebuilds the envelope from the columns.
+  payload        Json
+  // W3C trace context of the request that caused the event.
+  traceparent    String?
+  occurredAt     DateTime  @default(now())
+  publishedAt    DateTime?
+  // Relay bookkeeping: a failing publish is retried with backoff, then parked
+  // (deadAt) once it exhausts its attempts.
+  attempts       Int       @default(0)
+  nextAttemptAt  DateTime?
+  lastError      String?
+  deadAt         DateTime?
+
+  @@index([publishedAt, deadAt, nextAttemptAt, occurredAt])
+  @@index([aggregateType, aggregateId, occurredAt])
+}
+
+// Idempotent consumer bookkeeping. A consumer inserts (consumer, messageId) in
+// the same transaction as its side effects, so a redelivered message finds the
+// row and is skipped.
+model ProcessedMessage {
+  consumer    String
+  messageId   String
+  processedAt DateTime @default(now())
+
+  @@id([consumer, messageId])
+  @@index([processedAt])
+}
+
+// Who did what, written by the audit consumer from the event stream so every
+// state change is recorded the same way. Append-only. The id is the event id,
+// which also makes the insert idempotent on its own.
+model AuditLog {
+  id             String   @id
+  organizationId String
+  actorId        String?
+  action         String
+  resourceType   String
+  resourceId     String
+  metadata       Json
+  traceId        String?
+  occurredAt     DateTime
+  recordedAt     DateTime @default(now())
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@index([organizationId, occurredAt(sort: Desc)])
+  @@index([resourceType, resourceId, occurredAt])
+}
+
+// CQRS read model behind the dashboard: counts per organization, by dimension
+// ("status", "active_severity") and key. Maintained by the stats consumer from
+// incident events, so reading the dashboard is a few primary-key lookups
+// instead of grouping the incident table. Counters move by +1/-1 deltas, which
+// commute: redelivered (deduplicated) or reordered events converge on the same
+// totals. A maintenance job rebuilds the rows from Incident.
+model IncidentStat {
+  organizationId String
+  dimension      String
+  key            String
+  count          Int      @default(0)
+  updatedAt      DateTime @updatedAt
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@id([organizationId, dimension, key])
+}
+
+// Durable state of an orchestrated saga: how far it got, and the ids (never
+// secrets) needed to compensate it if the process died part-way.
+model SagaInstance {
+  id        String    @id @default(uuid())
+  type      String
+  state     SagaState @default(RUNNING)
+  // Number of steps started; compensation walks back from here.
+  step      Int       @default(0)
+  params    Json
+  attempts  Int       @default(0)
+  lastError String?
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+
+  @@index([state, updatedAt])
 }
