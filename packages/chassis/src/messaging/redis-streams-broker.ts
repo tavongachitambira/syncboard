@@ -60,6 +60,30 @@ function parsePending(reply: unknown): PendingInfo[] {
   return pending
 }
 
+// XINFO GROUPS replies one flat [field, value, ...] array per group.
+function parseGroupBacklogs(reply: unknown): number[] {
+  if (!Array.isArray(reply)) return []
+  const backlogs: number[] = []
+  for (const group of reply) {
+    if (!Array.isArray(group)) continue
+    const fields = new Map<string, unknown>()
+    for (let index = 0; index + 1 < group.length; index += 2) {
+      const name: unknown = group[index]
+      if (typeof name === "string") fields.set(name, group[index + 1])
+    }
+    const pending = fields.get("pending")
+    // Redis reports a null lag when it cannot compute it (entries were trimmed
+    // or deleted ahead of the group); count that as nothing undelivered rather
+    // than inventing a number.
+    const lag = fields.get("lag")
+    backlogs.push(
+      (typeof pending === "number" ? pending : 0) +
+        (typeof lag === "number" ? lag : 0)
+    )
+  }
+  return backlogs
+}
+
 const sleep = (ms: number): Promise<void> =>
   new Promise((resolve) => setTimeout(resolve, ms))
 
@@ -97,6 +121,21 @@ export class RedisStreamsBroker implements MessageBroker {
 
   length(stream: string): Promise<number> {
     return this.redis.xlen(stream)
+  }
+
+  async backlog(stream: string): Promise<number> {
+    try {
+      return Math.max(
+        0,
+        ...parseGroupBacklogs(await this.redis.call("XINFO", "GROUPS", stream))
+      )
+    } catch (error) {
+      // No stream yet means nothing is waiting.
+      if (error instanceof Error && error.message.includes("no such key")) {
+        return 0
+      }
+      throw error
+    }
   }
 
   async subscribe(
@@ -152,13 +191,13 @@ class StreamConsumer {
 
   private async ensureGroup(): Promise<void> {
     try {
-      // "0": a group created after events were published still receives them.
       await this.redis.call(
         "XGROUP",
         "CREATE",
         this.options.stream,
         this.options.group,
-        "0",
+        // "0": a group created after events were published still receives them.
+        this.options.startFrom === "latest" ? "$" : "0",
         "MKSTREAM"
       )
     } catch (error) {

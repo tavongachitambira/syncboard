@@ -12,6 +12,7 @@ import {
 import {
   InMemoryServiceRegistry,
   RedisServiceRegistry,
+  type RedisRegistryOptions,
   type ServiceRegistry,
 } from "../registry/service-registry.ts"
 
@@ -34,6 +35,8 @@ export type RedisFactoryOptions = {
   // Where caches live. May be a separate instance with an eviction policy
   // (allkeys-lru), which is safe for cached data but not for streams.
   cacheRedis?: Redis
+  // Heartbeat settings and the handler for a heartbeat that failed.
+  registry?: RedisRegistryOptions
 }
 
 export class RedisInfrastructureFactory implements InfrastructureFactory {
@@ -57,7 +60,7 @@ export class RedisInfrastructureFactory implements InfrastructureFactory {
   }
 
   createServiceRegistry(): ServiceRegistry {
-    return new RedisServiceRegistry(this.options.redis)
+    return new RedisServiceRegistry(this.options.redis, this.options.registry)
   }
 }
 

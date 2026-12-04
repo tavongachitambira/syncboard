@@ -23,6 +23,12 @@ export type SubscribeOptions = {
   group: string
   // Unique per process within the group.
   consumer: string
+  // Where a group that does not exist yet starts reading. "beginning" (the
+  // default) delivers everything still in the stream, so a consumer deployed
+  // after the producer misses nothing. "latest" delivers only what is published
+  // from now on, for consumers (live UI updates) to which history is stale.
+  // Ignored when the group already exists: it resumes where it left off.
+  startFrom?: "beginning" | "latest"
   batchSize?: number
   blockMs?: number
   // Tries in this process before leaving the message for a later redelivery.
@@ -50,9 +56,13 @@ export interface MessageBroker {
     fields: Record<string, string>,
     options?: PublishOptions
   ): Promise<string>
-  // Entries currently in the stream; the publisher compares it with a high
-  // watermark to decide whether to keep publishing (back pressure).
+  // Entries currently retained in the stream. A stream keeps entries after they
+  // are acknowledged until they are trimmed, so this is a size, not a backlog.
   length(stream: string): Promise<number>
+  // How far the slowest consumer group is behind: entries not yet delivered
+  // plus entries delivered but not yet acknowledged. A publisher compares it
+  // with a high watermark to decide whether to keep publishing (back pressure).
+  backlog(stream: string): Promise<number>
   // Delivery is at-least-once: a handler may see the same message twice and
   // must be idempotent.
   subscribe(

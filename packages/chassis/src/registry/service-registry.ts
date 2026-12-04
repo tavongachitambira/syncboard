@@ -1,5 +1,6 @@
 import type { Redis } from "ioredis"
 import { z } from "zod"
+import { scanKeys } from "../iteration/iterators.ts"
 
 const NAME = /^[a-z0-9][a-z0-9-]{0,62}$/
 
@@ -67,18 +68,9 @@ export class RedisServiceRegistry implements ServiceRegistry {
     if (!NAME.test(name)) return []
 
     const keys: string[] = []
-    let cursor = "0"
-    do {
-      const [next, batch] = await this.redis.scan(
-        cursor,
-        "MATCH",
-        `registry:${name}:*`,
-        "COUNT",
-        100
-      )
+    for await (const batch of scanKeys(this.redis, `registry:${name}:*`)) {
       keys.push(...batch)
-      cursor = next
-    } while (cursor !== "0")
+    }
 
     if (keys.length === 0) return []
 

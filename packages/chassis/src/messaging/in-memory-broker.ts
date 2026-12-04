@@ -14,6 +14,8 @@ type Group = {
   handler: MessageHandler
   // Index of the next entry this group has not delivered yet.
   cursor: number
+  // 1 while an entry is being handled: delivered but not yet acknowledged.
+  inFlight: number
   running: boolean
   again: boolean
 }
@@ -51,6 +53,17 @@ export class InMemoryBroker implements MessageBroker {
     return Promise.resolve(this.streams.get(stream)?.length ?? 0)
   }
 
+  backlog(stream: string): Promise<number> {
+    const length = this.streams.get(stream)?.length ?? 0
+    let worst = 0
+    for (const [key, group] of this.groups) {
+      if (key.startsWith(`${stream}\u0000`)) {
+        worst = Math.max(worst, length - group.cursor + group.inFlight)
+      }
+    }
+    return Promise.resolve(worst)
+  }
+
   // Everything published to a stream, for assertions.
   entries(stream: string): Entry[] {
     return [...(this.streams.get(stream) ?? [])]
@@ -64,7 +77,11 @@ export class InMemoryBroker implements MessageBroker {
     const group: Group = {
       options,
       handler,
-      cursor: 0,
+      cursor:
+        options.startFrom === "latest"
+          ? (this.streams.get(options.stream)?.length ?? 0)
+          : 0,
+      inFlight: 0,
       running: false,
       again: false,
     }
@@ -117,6 +134,7 @@ export class InMemoryBroker implements MessageBroker {
       group.cursor += 1
       if (entry === undefined) continue
 
+      group.inFlight = 1
       let failure: unknown
       let delivered = 0
       for (
@@ -149,6 +167,7 @@ export class InMemoryBroker implements MessageBroker {
           ...entry.fields,
         })
       }
+      group.inFlight = 0
     }
   }
 }

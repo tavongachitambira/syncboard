@@ -203,12 +203,53 @@ describe.each(harnesses)("$name broker contract", (harness) => {
     )
   })
 
-  it("reports the stream length for back pressure decisions", async () => {
+  it("reports the stream length", async () => {
     const { stream } = names()
     expect(await broker.length(stream)).toBe(0)
     await broker.publish(stream, { n: "1" })
     await broker.publish(stream, { n: "2" })
     expect(await broker.length(stream)).toBe(2)
+  })
+
+  it("measures backlog as what the slowest group has not finished, not as stream size", async () => {
+    const { stream, group } = names()
+    expect(await broker.backlog(stream)).toBe(0)
+
+    let release: () => void = () => undefined
+    const gate = new Promise<void>((resolve) => (release = resolve))
+    await broker.subscribe(
+      { stream, group, consumer: "slow", ...fast },
+      () => gate
+    )
+
+    for (const n of ["1", "2", "3"]) await broker.publish(stream, { n })
+    // Let the consumer pick the first one up; its handler stays blocked.
+    await new Promise((resolve) => setTimeout(resolve, 150))
+    // Three entries are waiting behind (or inside) the blocked handler.
+    expect(await broker.backlog(stream)).toBe(3)
+
+    release()
+    await vi.waitFor(async () => expect(await broker.backlog(stream)).toBe(0), {
+      timeout: 5_000,
+    })
+    // Acknowledged entries stay in the stream, so length no longer matches.
+    expect(await broker.length(stream)).toBe(3)
+  })
+
+  it("a group that starts from latest skips what was published before it existed", async () => {
+    const { stream, group } = names()
+    await broker.publish(stream, { n: "old" })
+
+    const seen: string[] = []
+    await broker.subscribe(
+      { stream, group, consumer: "live", startFrom: "latest", ...fast },
+      (m) => {
+        seen.push(m.fields["n"] ?? "")
+        return Promise.resolve()
+      }
+    )
+    await broker.publish(stream, { n: "new" })
+    await vi.waitFor(() => expect(seen).toEqual(["new"]), { timeout: 5_000 })
   })
 })
 
