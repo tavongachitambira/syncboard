@@ -63,12 +63,53 @@ export class ConflictError extends AppError {
   }
 }
 
-export class RateLimitError extends AppError {
+// 422: an Idempotency-Key was sent again with a different request.
+export class IdempotencyKeyReusedError extends AppError {
   constructor() {
+    super(
+      ErrorCode.IDEMPOTENCY_KEY_REUSED,
+      "This Idempotency-Key was already used with a different request.",
+      422
+    )
+  }
+}
+
+// 409: the request that holds this Idempotency-Key has not finished yet.
+export class RequestInProgressError extends AppError {
+  constructor(public readonly retryAfterSeconds = 1) {
+    super(
+      ErrorCode.REQUEST_IN_PROGRESS,
+      "A request with this Idempotency-Key is still being processed.",
+      409
+    )
+  }
+}
+
+export class RateLimitError extends AppError {
+  constructor(public readonly retryAfterSeconds?: number) {
     super(
       ErrorCode.RATE_LIMITED,
       "Too many requests. Please try again later.",
       429
     )
   }
+}
+
+// 503: the server is shedding load or a dependency is down. The client should
+// retry after the delay in the Retry-After header.
+export class ServiceUnavailableError extends AppError {
+  constructor(
+    message = "The service is temporarily unavailable. Please try again shortly.",
+    public readonly retryAfterSeconds = 1
+  ) {
+    super(ErrorCode.SERVICE_UNAVAILABLE, message, 503)
+  }
+}
+
+// How long the client should wait before retrying, for the errors that say.
+export function retryAfterOf(error: AppError): number | undefined {
+  return "retryAfterSeconds" in error &&
+    typeof error.retryAfterSeconds === "number"
+    ? error.retryAfterSeconds
+    : undefined
 }

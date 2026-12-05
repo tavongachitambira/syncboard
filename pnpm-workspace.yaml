@@ -6,6 +6,9 @@ allowBuilds:
   sharp: true
   unrs-resolver: true
   msw: false
+  # Optional native speed-up for msgpackr (a BullMQ dependency); it falls back
+  # to the JavaScript implementation when the addon is not built.
+  msgpackr-extract: false
   '@prisma/engines': true
   esbuild: true
   prisma: true

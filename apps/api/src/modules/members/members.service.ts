@@ -1,13 +1,14 @@
 import { randomBytes } from "node:crypto"
-import { prisma as db } from "../../lib/prisma.js"
-import { AppError, ConflictError } from "../../lib/errors.js"
-import { isForeignKeyViolation } from "../../lib/prisma-errors.js"
 import type { Prisma } from "@workspace/db"
 import type {
   InviteMemberInput,
   UpdateRoleInput,
   UserResponse,
 } from "@workspace/shared"
+import { database } from "../../lib/database.js"
+import { AppError, ConflictError } from "../../lib/errors.js"
+import { unitOfWork } from "../../lib/events.js"
+import { isForeignKeyViolation } from "../../lib/prisma-errors.js"
 
 // Only these columns are ever read for API responses, so password hashes never
 // leave the database layer.
@@ -41,100 +42,155 @@ function toUserResponse(user: {
   }
 }
 
-export async function listMembers(
-  organizationId: string
-): Promise<UserResponse[]> {
-  return (
-    await db.user.findMany({
-      where: { organizationId },
-      select: memberSelect,
-      orderBy: { displayName: "asc" },
+const memberNotFound = (): AppError =>
+  new AppError("MEMBER_NOT_FOUND", "Member not found", 404)
+
+const INVITATION_TTL_MS = 7 * 24 * 60 * 60 * 1000
+
+// Members of an organization. An object of async methods so a caching proxy
+// can wrap it with the same type; see members.cached.ts.
+export const membersService = {
+  listMembers(organizationId: string): Promise<UserResponse[]> {
+    return database.read(organizationId, async (client) => {
+      const members = await client.user.findMany({
+        where: { organizationId },
+        select: memberSelect,
+        orderBy: { displayName: "asc" },
+      })
+      return members.map(toUserResponse)
     })
-  ).map(toUserResponse)
-}
+  },
 
-export async function inviteMember(
-  organizationId: string,
-  invitedById: string,
-  input: InviteMemberInput
-): Promise<{ id: string }> {
-  return db.invitation.create({
-    data: {
-      organizationId,
-      email: input.email,
-      role: input.role,
-      invitedById,
-      tokenHash: randomBytes(32).toString("hex"),
-      expiresAt: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000),
-    },
-    select: { id: true },
-  })
-}
+  inviteMember(
+    organizationId: string,
+    invitedById: string,
+    input: InviteMemberInput
+  ): Promise<{ id: string }> {
+    return unitOfWork.run(async ({ tx, emit }) => {
+      const invitation = await tx.invitation.create({
+        data: {
+          organizationId,
+          email: input.email,
+          role: input.role,
+          invitedById,
+          tokenHash: randomBytes(32).toString("hex"),
+          expiresAt: new Date(Date.now() + INVITATION_TTL_MS),
+        },
+        select: { id: true },
+      })
 
-export async function updateMemberRole(
-  organizationId: string,
-  memberId: string,
-  actorId: string,
-  input: UpdateRoleInput
-): Promise<UserResponse> {
-  if (memberId === actorId)
-    throw new AppError(
-      "INVALID_ROLE_CHANGE",
-      "You cannot change your own role",
-      400
-    )
-  const member = await db.user.findFirst({
-    where: { id: memberId, organizationId },
-  })
-  if (member === null)
-    throw new AppError("MEMBER_NOT_FOUND", "Member not found", 404)
-  if (member.role === "OWNER")
-    throw new AppError(
-      "FORBIDDEN",
-      "The organization owner role cannot be changed",
-      403
-    )
-  return toUserResponse(
-    await db.user.update({
-      where: { id: memberId },
-      data: { role: input.role },
-      select: memberSelect,
+      // The address is not in the event: events fan out to logs, the audit
+      // trail and sockets, and an email address belongs to none of them.
+      emit({
+        type: "member.invited",
+        organizationId,
+        aggregateType: "organization",
+        aggregateId: organizationId,
+        actorId: invitedById,
+        payload: { invitationId: invitation.id, role: input.role },
+      })
+      return invitation
     })
-  )
-}
+  },
 
-export async function removeMember(
-  organizationId: string,
-  memberId: string,
-  actorId: string
-): Promise<void> {
-  if (memberId === actorId)
-    throw new AppError(
-      "INVALID_MEMBER_REMOVAL",
-      "You cannot remove yourself",
-      400
-    )
-  const member = await db.user.findFirst({
-    where: { id: memberId, organizationId },
-  })
-  if (member === null)
-    throw new AppError("MEMBER_NOT_FOUND", "Member not found", 404)
-  if (member.role === "OWNER")
-    throw new AppError(
-      "FORBIDDEN",
-      "The organization owner cannot be removed",
-      403
-    )
-  try {
-    await db.user.delete({ where: { id: memberId } })
-  } catch (error) {
-    // Services, comments, activities and operations reference their author with
-    // NoAction, so a member with history on record cannot be deleted.
-    if (isForeignKeyViolation(error)) {
-      throw new ConflictError(
-        "This member still owns services or has activity on record and cannot be removed."
+  async updateMemberRole(
+    organizationId: string,
+    memberId: string,
+    actorId: string,
+    input: UpdateRoleInput
+  ): Promise<UserResponse> {
+    if (memberId === actorId) {
+      throw new AppError(
+        "INVALID_ROLE_CHANGE",
+        "You cannot change your own role",
+        400
       )
     }
-    throw error
-  }
+
+    return unitOfWork.run(async ({ tx, emit }) => {
+      const member = await tx.user.findFirst({
+        where: { id: memberId, organizationId },
+        select: { role: true },
+      })
+      if (member === null) throw memberNotFound()
+      if (member.role === "OWNER") {
+        throw new AppError(
+          "FORBIDDEN",
+          "The organization owner role cannot be changed",
+          403
+        )
+      }
+
+      const updated = await tx.user.update({
+        where: { id: memberId },
+        data: { role: input.role },
+        select: memberSelect,
+      })
+
+      emit({
+        type: "member.role.changed",
+        organizationId,
+        aggregateType: "member",
+        aggregateId: memberId,
+        actorId,
+        payload: { memberId, from: member.role, to: updated.role },
+      })
+      return toUserResponse(updated)
+    })
+  },
+
+  async removeMember(
+    organizationId: string,
+    memberId: string,
+    actorId: string
+  ): Promise<void> {
+    if (memberId === actorId) {
+      throw new AppError(
+        "INVALID_MEMBER_REMOVAL",
+        "You cannot remove yourself",
+        400
+      )
+    }
+
+    return unitOfWork.run(async ({ tx, emit }) => {
+      const member = await tx.user.findFirst({
+        where: { id: memberId, organizationId },
+        select: { role: true },
+      })
+      if (member === null) throw memberNotFound()
+      if (member.role === "OWNER") {
+        throw new AppError(
+          "FORBIDDEN",
+          "The organization owner cannot be removed",
+          403
+        )
+      }
+
+      try {
+        await tx.user.delete({ where: { id: memberId } })
+      } catch (error) {
+        // Services, comments, activities and operations reference their author
+        // with NoAction, so a member with history on record cannot be deleted.
+        if (isForeignKeyViolation(error)) {
+          throw new ConflictError(
+            "This member still owns services or has activity on record and cannot be removed."
+          )
+        }
+        throw error
+      }
+
+      // Consumers choreograph from here: the session consumer revokes the
+      // member's refresh tokens and the socket server drops their connections.
+      emit({
+        type: "member.removed",
+        organizationId,
+        aggregateType: "member",
+        aggregateId: memberId,
+        actorId,
+        payload: { memberId },
+      })
+    })
+  },
 }
+
+export type MembersService = typeof membersService

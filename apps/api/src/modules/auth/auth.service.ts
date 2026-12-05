@@ -1,152 +1,27 @@
-import { randomBytes } from "node:crypto"
-import { Prisma, type Organization, type User } from "@workspace/db"
 import {
   ErrorCode,
+  type JwtPayload,
   type LoginInput,
-  type OrganizationResponse,
   type RegisterInput,
-  type UserResponse,
 } from "@workspace/shared"
-import { AuthenticationError, ConflictError } from "../../lib/errors.js"
-import {
-  getDummyHash,
-  hashPassword,
-  verifyPassword,
-} from "../../lib/password.js"
+import { AuthenticationError } from "../../lib/errors.js"
+import { unitOfWork } from "../../lib/events.js"
+import { getDummyHash, verifyPassword } from "../../lib/password.js"
 import { prisma } from "../../lib/prisma.js"
 import { refreshTokens } from "../../lib/redis.js"
+import { hashToken, hashesMatch, verifyAccessToken } from "../../lib/tokens.js"
+import { registerOrganization } from "./register-organization.js"
 import {
-  hashToken,
-  hashesMatch,
-  issueTokenPair,
-  verifyAccessToken,
-} from "../../lib/tokens.js"
+  startSession,
+  toOrganizationResponse,
+  toUserResponse,
+  type AuthSession,
+} from "./session.js"
 
-export type AuthSession = {
-  user: UserResponse
-  organization: OrganizationResponse
-  accessToken: string
-  refreshToken: string
-}
+export type { AuthSession } from "./session.js"
 
-const MAX_SLUG_ATTEMPTS = 5
-
-function slugify(name: string): string {
-  const slug = name
-    .toLowerCase()
-    .trim()
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/^-+|-+$/g, "")
-    .slice(0, 48)
-  return slug.length > 0 ? slug : "workspace"
-}
-
-function isUniqueViolation(error: unknown): boolean {
-  return (
-    error instanceof Prisma.PrismaClientKnownRequestError &&
-    error.code === "P2002"
-  )
-}
-
-function toUserResponse(user: User): UserResponse {
-  return {
-    id: user.id,
-    email: user.email,
-    displayName: user.displayName,
-    avatarUrl: user.avatarUrl,
-    role: user.role,
-    organizationId: user.organizationId,
-    createdAt: user.createdAt.toISOString(),
-  }
-}
-
-function toOrganizationResponse(
-  organization: Organization
-): OrganizationResponse {
-  return {
-    id: organization.id,
-    name: organization.name,
-    slug: organization.slug,
-    createdAt: organization.createdAt.toISOString(),
-  }
-}
-
-// Issues a token pair and registers the refresh token. The jti of the access
-// token is the registry key, so refresh and logout can find the entry again.
-async function startSession(
-  user: User,
-  organization: Organization
-): Promise<AuthSession> {
-  const { accessToken, refreshToken } = await issueTokenPair({
-    userId: user.id,
-    organizationId: user.organizationId,
-    role: user.role,
-  })
-
-  const { jti } = await verifyAccessToken(accessToken)
-  await refreshTokens.set(user.id, jti, hashToken(refreshToken))
-
-  return {
-    user: toUserResponse(user),
-    organization: toOrganizationResponse(organization),
-    accessToken,
-    refreshToken,
-  }
-}
-
-async function emailExists(email: string): Promise<boolean> {
-  const user = await prisma.user.findUnique({
-    where: { email },
-    select: { id: true },
-  })
-  return user !== null
-}
-
-function emailTaken(): ConflictError {
-  return new ConflictError(
-    "That email address is already registered.",
-    ErrorCode.EMAIL_TAKEN
-  )
-}
-
-export async function register(input: RegisterInput): Promise<AuthSession> {
-  if (await emailExists(input.email)) throw emailTaken()
-
-  const passwordHash = await hashPassword(input.password)
-  const baseSlug = slugify(input.organizationName)
-
-  // A unique violation is either the email (lost a race with another signup)
-  // or the slug (same organization name). Re-check the email to tell which,
-  // and retry the slug with a random suffix.
-  for (let attempt = 0; attempt < MAX_SLUG_ATTEMPTS; attempt++) {
-    const slug =
-      attempt === 0 ? baseSlug : `${baseSlug}-${randomBytes(2).toString("hex")}`
-
-    try {
-      const { organization, user } = await prisma.$transaction(async (tx) => {
-        const organization = await tx.organization.create({
-          data: { name: input.organizationName, slug },
-        })
-        const user = await tx.user.create({
-          data: {
-            email: input.email,
-            passwordHash,
-            displayName: input.displayName,
-            role: "OWNER",
-            organizationId: organization.id,
-          },
-        })
-        return { organization, user }
-      })
-
-      return await startSession(user, organization)
-    } catch (error) {
-      if (!isUniqueViolation(error)) throw error
-      if (await emailExists(input.email)) throw emailTaken()
-    }
-  }
-
-  throw new ConflictError("Could not create the workspace. Please try again.")
+export function register(input: RegisterInput): Promise<AuthSession> {
+  return registerOrganization(input)
 }
 
 export async function login(input: LoginInput): Promise<AuthSession> {
@@ -168,7 +43,21 @@ export async function login(input: LoginInput): Promise<AuthSession> {
     )
   }
 
-  return startSession(user, user.organization)
+  const session = await startSession(user, user.organization)
+
+  // Recorded for the audit trail: who signed in, when, under which request.
+  await unitOfWork.run(({ emit }) => {
+    emit({
+      type: "auth.login.succeeded",
+      organizationId: user.organizationId,
+      aggregateType: "member",
+      aggregateId: user.id,
+      actorId: user.id,
+      payload: { userId: user.id },
+    })
+    return Promise.resolve()
+  })
+  return session
 }
 
 // Rotates the refresh token. The access token may be expired but must carry a
@@ -217,14 +106,26 @@ export async function logout(
 ): Promise<void> {
   if (rawAccessToken === undefined) return
 
+  let claims: JwtPayload
   try {
-    const claims = await verifyAccessToken(rawAccessToken, {
-      allowExpired: true,
-    })
-    await refreshTokens.delete(claims.sub, claims.jti)
+    claims = await verifyAccessToken(rawAccessToken, { allowExpired: true })
   } catch {
     // An unreadable token has no registry entry to revoke.
+    return
   }
+
+  await refreshTokens.delete(claims.sub, claims.jti)
+  await unitOfWork.run(({ emit }) => {
+    emit({
+      type: "auth.logout",
+      organizationId: claims.organizationId,
+      aggregateType: "member",
+      aggregateId: claims.sub,
+      actorId: claims.sub,
+      payload: { userId: claims.sub },
+    })
+    return Promise.resolve()
+  })
 }
 
 export async function getMe(
