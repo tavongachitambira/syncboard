@@ -24,7 +24,13 @@ export type ConsumerGroup = (typeof ConsumerGroup)[keyof typeof ConsumerGroup]
 export const Rooms = {
   organization: (organizationId: string): string =>
     `organization:${organizationId}`,
-  incident: (incidentId: string): string => `incident:${incidentId}`,
+  // The organization is part of the name. A socket asks to join an incident by
+  // id and the server builds the name from the organization in its verified
+  // token, so a member cannot enter another organization's room by knowing (or
+  // guessing) an incident id: the socket server has no database to check the id
+  // against, and does not need one.
+  incident: (organizationId: string, incidentId: string): string =>
+    `incident:${organizationId}:${incidentId}`,
   // Private to one user: personal notifications must not reach the whole org.
   user: (userId: string): string => `user:${userId}`,
 } as const

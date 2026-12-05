@@ -59,7 +59,13 @@ function toIncidentRoom(
   incidentId: string,
   data: unknown
 ): readonly SocketAction[] {
-  return emit(Rooms.incident(incidentId), event, source, incidentId, data)
+  return emit(
+    Rooms.incident(source.organizationId, incidentId),
+    event,
+    source,
+    incidentId,
+    data
+  )
 }
 
 // Visitor: the routing table from domain events to rooms. Event names are the
