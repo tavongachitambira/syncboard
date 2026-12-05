@@ -1,26 +1,12 @@
-import { createHash, timingSafeEqual } from "node:crypto"
+import { presentedToken as readToken, tokenMatches } from "@workspace/chassis"
 import type { NextFunction, Request, RequestHandler, Response } from "express"
 import { ErrorCode } from "@workspace/shared"
 import { AuthenticationError, NotFoundError } from "../lib/errors.js"
 
-function digest(value: string): Buffer {
-  return createHash("sha256").update(value).digest()
-}
-
-export function tokenMatches(provided: unknown, expected: string): boolean {
-  return (
-    typeof provided === "string" &&
-    timingSafeEqual(digest(provided), digest(expected))
-  )
-}
+export { tokenMatches }
 
 export function presentedToken(req: Request): string | undefined {
-  const header = req.get("x-internal-token")
-  if (header !== undefined) return header
-  const authorization = req.get("authorization")
-  return authorization?.startsWith("Bearer ")
-    ? authorization.slice("Bearer ".length)
-    : undefined
+  return readToken((name) => req.get(name))
 }
 
 // Least privilege for operational endpoints (/metrics, /internal/*): they

@@ -6,7 +6,7 @@ import {
   type MessageHandler,
 } from "@workspace/chassis"
 import type { Prisma } from "@workspace/db"
-import { domainEventSchema, type DomainEvent } from "@workspace/shared"
+import { parseDomainEvent, type DomainEvent } from "@workspace/shared"
 
 // Base for every consumer of the domain event stream. Template Method (from the
 // chassis IdempotentConsumer) fixes the sequence parse -> deduplicate ->
@@ -22,22 +22,10 @@ export abstract class EventConsumer extends IdempotentConsumer<
     await this.handle(message)
   }
 
-  // An event this build does not understand (a newer schema version, a type
-  // added by a newer producer, malformed JSON) is acknowledged without effect.
-  // It must not be retried: no number of retries will make it parse, and it
-  // would hold up everything behind it.
+  // An event this build does not understand is acknowledged without effect; see
+  // parseDomainEvent.
   protected parse(message: BrokerMessage): DomainEvent | null {
-    const raw = message.fields["event"]
-    if (raw === undefined) return null
-
-    let json: unknown
-    try {
-      json = JSON.parse(raw)
-    } catch {
-      return null
-    }
-    const parsed = domainEventSchema.safeParse(json)
-    return parsed.success ? parsed.data : null
+    return parseDomainEvent(message.fields["event"])
   }
 
   // Work done on behalf of an event joins the trace of the request that caused
