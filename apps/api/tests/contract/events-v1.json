@@ -1,0 +1,456 @@
+{
+  "incident.created": {
+    "id": "00000000-0000-4000-8000-000000000101",
+    "organizationId": "00000000-0000-4000-8000-000000000001",
+    "aggregateId": "00000000-0000-4000-8000-000000000003",
+    "occurredAt": "2026-12-01T10:00:00.000Z",
+    "actorId": "00000000-0000-4000-8000-000000000002",
+    "traceparent": "00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01",
+    "schemaVersion": 1,
+    "type": "incident.created",
+    "aggregateType": "incident",
+    "payload": {
+      "incident": {
+        "id": "00000000-0000-4000-8000-000000000003",
+        "organizationId": "00000000-0000-4000-8000-000000000001",
+        "serviceId": "00000000-0000-4000-8000-000000000004",
+        "title": "Checkout returns 500",
+        "severity": "HIGH",
+        "status": "OPEN",
+        "version": 1,
+        "assignees": [
+          {
+            "id": "00000000-0000-4000-8000-000000000005",
+            "displayName": "Ada",
+            "avatarUrl": null
+          }
+        ],
+        "createdAt": "2026-12-01T10:00:00.000Z",
+        "updatedAt": "2026-12-01T10:00:00.000Z",
+        "resolvedAt": null
+      },
+      "serviceOwnerId": "00000000-0000-4000-8000-000000000006"
+    }
+  },
+  "incident.updated": {
+    "id": "00000000-0000-4000-8000-000000000102",
+    "organizationId": "00000000-0000-4000-8000-000000000001",
+    "aggregateId": "00000000-0000-4000-8000-000000000003",
+    "occurredAt": "2026-12-01T10:00:00.000Z",
+    "actorId": "00000000-0000-4000-8000-000000000002",
+    "traceparent": "00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01",
+    "schemaVersion": 1,
+    "type": "incident.updated",
+    "aggregateType": "incident",
+    "payload": {
+      "incident": {
+        "id": "00000000-0000-4000-8000-000000000003",
+        "organizationId": "00000000-0000-4000-8000-000000000001",
+        "serviceId": "00000000-0000-4000-8000-000000000004",
+        "title": "Checkout returns 500",
+        "severity": "HIGH",
+        "status": "OPEN",
+        "version": 1,
+        "assignees": [
+          {
+            "id": "00000000-0000-4000-8000-000000000005",
+            "displayName": "Ada",
+            "avatarUrl": null
+          }
+        ],
+        "createdAt": "2026-12-01T10:00:00.000Z",
+        "updatedAt": "2026-12-01T10:00:00.000Z",
+        "resolvedAt": null
+      },
+      "changes": ["title", "severity"]
+    }
+  },
+  "incident.status.changed": {
+    "id": "00000000-0000-4000-8000-000000000103",
+    "organizationId": "00000000-0000-4000-8000-000000000001",
+    "aggregateId": "00000000-0000-4000-8000-000000000003",
+    "occurredAt": "2026-12-01T10:00:00.000Z",
+    "actorId": "00000000-0000-4000-8000-000000000002",
+    "traceparent": "00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01",
+    "schemaVersion": 1,
+    "type": "incident.status.changed",
+    "aggregateType": "incident",
+    "payload": {
+      "incidentId": "00000000-0000-4000-8000-000000000003",
+      "from": "OPEN",
+      "to": "INVESTIGATING",
+      "version": 2
+    }
+  },
+  "incident.severity.changed": {
+    "id": "00000000-0000-4000-8000-000000000104",
+    "organizationId": "00000000-0000-4000-8000-000000000001",
+    "aggregateId": "00000000-0000-4000-8000-000000000003",
+    "occurredAt": "2026-12-01T10:00:00.000Z",
+    "actorId": "00000000-0000-4000-8000-000000000002",
+    "traceparent": "00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01",
+    "schemaVersion": 1,
+    "type": "incident.severity.changed",
+    "aggregateType": "incident",
+    "payload": {
+      "incidentId": "00000000-0000-4000-8000-000000000003",
+      "from": "HIGH",
+      "to": "CRITICAL",
+      "version": 3
+    }
+  },
+  "incident.resolved": {
+    "id": "00000000-0000-4000-8000-000000000105",
+    "organizationId": "00000000-0000-4000-8000-000000000001",
+    "aggregateId": "00000000-0000-4000-8000-000000000003",
+    "occurredAt": "2026-12-01T10:00:00.000Z",
+    "actorId": "00000000-0000-4000-8000-000000000002",
+    "traceparent": "00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01",
+    "schemaVersion": 1,
+    "type": "incident.resolved",
+    "aggregateType": "incident",
+    "payload": {
+      "incident": {
+        "id": "00000000-0000-4000-8000-000000000003",
+        "organizationId": "00000000-0000-4000-8000-000000000001",
+        "serviceId": "00000000-0000-4000-8000-000000000004",
+        "title": "Checkout returns 500",
+        "severity": "HIGH",
+        "status": "RESOLVED",
+        "version": 4,
+        "assignees": [
+          {
+            "id": "00000000-0000-4000-8000-000000000005",
+            "displayName": "Ada",
+            "avatarUrl": null
+          }
+        ],
+        "createdAt": "2026-12-01T10:00:00.000Z",
+        "updatedAt": "2026-12-01T10:00:00.000Z",
+        "resolvedAt": "2026-12-01T10:00:00.000Z"
+      },
+      "from": "INVESTIGATING"
+    }
+  },
+  "incident.assignment.created": {
+    "id": "00000000-0000-4000-8000-000000000106",
+    "organizationId": "00000000-0000-4000-8000-000000000001",
+    "aggregateId": "00000000-0000-4000-8000-000000000003",
+    "occurredAt": "2026-12-01T10:00:00.000Z",
+    "actorId": "00000000-0000-4000-8000-000000000002",
+    "traceparent": "00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01",
+    "schemaVersion": 1,
+    "type": "incident.assignment.created",
+    "aggregateType": "incident",
+    "payload": {
+      "incidentId": "00000000-0000-4000-8000-000000000003",
+      "incidentTitle": "Checkout returns 500",
+      "severity": "HIGH",
+      "assignee": {
+        "id": "00000000-0000-4000-8000-000000000006",
+        "displayName": "Grace",
+        "avatarUrl": null
+      }
+    }
+  },
+  "incident.assignment.removed": {
+    "id": "00000000-0000-4000-8000-000000000107",
+    "organizationId": "00000000-0000-4000-8000-000000000001",
+    "aggregateId": "00000000-0000-4000-8000-000000000003",
+    "occurredAt": "2026-12-01T10:00:00.000Z",
+    "actorId": "00000000-0000-4000-8000-000000000002",
+    "traceparent": "00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01",
+    "schemaVersion": 1,
+    "type": "incident.assignment.removed",
+    "aggregateType": "incident",
+    "payload": {
+      "incidentId": "00000000-0000-4000-8000-000000000003",
+      "assignee": {
+        "id": "00000000-0000-4000-8000-000000000006",
+        "displayName": "Grace",
+        "avatarUrl": null
+      }
+    }
+  },
+  "incident.comment.created": {
+    "id": "00000000-0000-4000-8000-000000000108",
+    "organizationId": "00000000-0000-4000-8000-000000000001",
+    "aggregateId": "00000000-0000-4000-8000-000000000003",
+    "occurredAt": "2026-12-01T10:00:00.000Z",
+    "actorId": "00000000-0000-4000-8000-000000000002",
+    "traceparent": "00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01",
+    "schemaVersion": 1,
+    "type": "incident.comment.created",
+    "aggregateType": "incident",
+    "payload": {
+      "comment": {
+        "id": "00000000-0000-4000-8000-000000000007",
+        "incidentId": "00000000-0000-4000-8000-000000000003",
+        "author": {
+          "id": "00000000-0000-4000-8000-000000000005",
+          "displayName": "Ada",
+          "avatarUrl": null
+        },
+        "content": "Rolled back the deploy.",
+        "createdAt": "2026-12-01T10:00:00.000Z"
+      }
+    }
+  },
+  "incident.comment.updated": {
+    "id": "00000000-0000-4000-8000-000000000109",
+    "organizationId": "00000000-0000-4000-8000-000000000001",
+    "aggregateId": "00000000-0000-4000-8000-000000000003",
+    "occurredAt": "2026-12-01T10:00:00.000Z",
+    "actorId": "00000000-0000-4000-8000-000000000002",
+    "traceparent": "00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01",
+    "schemaVersion": 1,
+    "type": "incident.comment.updated",
+    "aggregateType": "incident",
+    "payload": {
+      "comment": {
+        "id": "00000000-0000-4000-8000-000000000007",
+        "incidentId": "00000000-0000-4000-8000-000000000003",
+        "author": {
+          "id": "00000000-0000-4000-8000-000000000005",
+          "displayName": "Ada",
+          "avatarUrl": null
+        },
+        "content": "Rolled back the deploy.",
+        "createdAt": "2026-12-01T10:00:00.000Z"
+      }
+    }
+  },
+  "incident.comment.deleted": {
+    "id": "00000000-0000-4000-8000-000000000110",
+    "organizationId": "00000000-0000-4000-8000-000000000001",
+    "aggregateId": "00000000-0000-4000-8000-000000000003",
+    "occurredAt": "2026-12-01T10:00:00.000Z",
+    "actorId": "00000000-0000-4000-8000-000000000002",
+    "traceparent": "00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01",
+    "schemaVersion": 1,
+    "type": "incident.comment.deleted",
+    "aggregateType": "incident",
+    "payload": {
+      "incidentId": "00000000-0000-4000-8000-000000000003",
+      "commentId": "00000000-0000-4000-8000-000000000007"
+    }
+  },
+  "incident.activity.created": {
+    "id": "00000000-0000-4000-8000-000000000111",
+    "organizationId": "00000000-0000-4000-8000-000000000001",
+    "aggregateId": "00000000-0000-4000-8000-000000000003",
+    "occurredAt": "2026-12-01T10:00:00.000Z",
+    "actorId": "00000000-0000-4000-8000-000000000002",
+    "traceparent": "00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01",
+    "schemaVersion": 1,
+    "type": "incident.activity.created",
+    "aggregateType": "incident",
+    "payload": {
+      "activity": {
+        "id": "00000000-0000-4000-8000-000000000010",
+        "incidentId": "00000000-0000-4000-8000-000000000003",
+        "actor": {
+          "id": "00000000-0000-4000-8000-000000000005",
+          "displayName": "Ada",
+          "avatarUrl": null
+        },
+        "type": "STATUS_CHANGED",
+        "payload": {
+          "from": "OPEN",
+          "to": "INVESTIGATING"
+        },
+        "createdAt": "2026-12-01T10:00:00.000Z"
+      }
+    }
+  },
+  "member.invited": {
+    "id": "00000000-0000-4000-8000-000000000112",
+    "organizationId": "00000000-0000-4000-8000-000000000001",
+    "aggregateId": "00000000-0000-4000-8000-000000000001",
+    "occurredAt": "2026-12-01T10:00:00.000Z",
+    "actorId": "00000000-0000-4000-8000-000000000002",
+    "traceparent": "00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01",
+    "schemaVersion": 1,
+    "type": "member.invited",
+    "aggregateType": "organization",
+    "payload": {
+      "invitationId": "00000000-0000-4000-8000-000000000009",
+      "role": "ENGINEER"
+    }
+  },
+  "member.role.changed": {
+    "id": "00000000-0000-4000-8000-000000000113",
+    "organizationId": "00000000-0000-4000-8000-000000000001",
+    "aggregateId": "00000000-0000-4000-8000-000000000006",
+    "occurredAt": "2026-12-01T10:00:00.000Z",
+    "actorId": "00000000-0000-4000-8000-000000000002",
+    "traceparent": "00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01",
+    "schemaVersion": 1,
+    "type": "member.role.changed",
+    "aggregateType": "member",
+    "payload": {
+      "memberId": "00000000-0000-4000-8000-000000000006",
+      "from": "ENGINEER",
+      "to": "ADMIN"
+    }
+  },
+  "member.removed": {
+    "id": "00000000-0000-4000-8000-000000000114",
+    "organizationId": "00000000-0000-4000-8000-000000000001",
+    "aggregateId": "00000000-0000-4000-8000-000000000006",
+    "occurredAt": "2026-12-01T10:00:00.000Z",
+    "actorId": "00000000-0000-4000-8000-000000000002",
+    "traceparent": "00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01",
+    "schemaVersion": 1,
+    "type": "member.removed",
+    "aggregateType": "member",
+    "payload": {
+      "memberId": "00000000-0000-4000-8000-000000000006"
+    }
+  },
+  "service.created": {
+    "id": "00000000-0000-4000-8000-000000000115",
+    "organizationId": "00000000-0000-4000-8000-000000000001",
+    "aggregateId": "00000000-0000-4000-8000-000000000004",
+    "occurredAt": "2026-12-01T10:00:00.000Z",
+    "actorId": "00000000-0000-4000-8000-000000000002",
+    "traceparent": "00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01",
+    "schemaVersion": 1,
+    "type": "service.created",
+    "aggregateType": "service",
+    "payload": {
+      "service": {
+        "id": "00000000-0000-4000-8000-000000000004",
+        "organizationId": "00000000-0000-4000-8000-000000000001",
+        "name": "payments",
+        "description": null,
+        "ownerId": "00000000-0000-4000-8000-000000000005",
+        "createdAt": "2026-12-01T10:00:00.000Z",
+        "updatedAt": "2026-12-01T10:00:00.000Z"
+      }
+    }
+  },
+  "service.updated": {
+    "id": "00000000-0000-4000-8000-000000000116",
+    "organizationId": "00000000-0000-4000-8000-000000000001",
+    "aggregateId": "00000000-0000-4000-8000-000000000004",
+    "occurredAt": "2026-12-01T10:00:00.000Z",
+    "actorId": "00000000-0000-4000-8000-000000000002",
+    "traceparent": "00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01",
+    "schemaVersion": 1,
+    "type": "service.updated",
+    "aggregateType": "service",
+    "payload": {
+      "service": {
+        "id": "00000000-0000-4000-8000-000000000004",
+        "organizationId": "00000000-0000-4000-8000-000000000001",
+        "name": "payments-api",
+        "description": null,
+        "ownerId": "00000000-0000-4000-8000-000000000005",
+        "createdAt": "2026-12-01T10:00:00.000Z",
+        "updatedAt": "2026-12-01T10:00:00.000Z"
+      }
+    }
+  },
+  "service.deleted": {
+    "id": "00000000-0000-4000-8000-000000000117",
+    "organizationId": "00000000-0000-4000-8000-000000000001",
+    "aggregateId": "00000000-0000-4000-8000-000000000004",
+    "occurredAt": "2026-12-01T10:00:00.000Z",
+    "actorId": "00000000-0000-4000-8000-000000000002",
+    "traceparent": "00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01",
+    "schemaVersion": 1,
+    "type": "service.deleted",
+    "aggregateType": "service",
+    "payload": {
+      "serviceId": "00000000-0000-4000-8000-000000000004"
+    }
+  },
+  "organization.updated": {
+    "id": "00000000-0000-4000-8000-000000000118",
+    "organizationId": "00000000-0000-4000-8000-000000000001",
+    "aggregateId": "00000000-0000-4000-8000-000000000001",
+    "occurredAt": "2026-12-01T10:00:00.000Z",
+    "actorId": "00000000-0000-4000-8000-000000000002",
+    "traceparent": "00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01",
+    "schemaVersion": 1,
+    "type": "organization.updated",
+    "aggregateType": "organization",
+    "payload": {
+      "organization": {
+        "id": "00000000-0000-4000-8000-000000000001",
+        "name": "Acme",
+        "slug": "acme",
+        "createdAt": "2026-12-01T10:00:00.000Z"
+      }
+    }
+  },
+  "organization.registered": {
+    "id": "00000000-0000-4000-8000-000000000119",
+    "organizationId": "00000000-0000-4000-8000-000000000001",
+    "aggregateId": "00000000-0000-4000-8000-000000000001",
+    "occurredAt": "2026-12-01T10:00:00.000Z",
+    "actorId": "00000000-0000-4000-8000-000000000002",
+    "traceparent": "00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01",
+    "schemaVersion": 1,
+    "type": "organization.registered",
+    "aggregateType": "organization",
+    "payload": {
+      "organizationId": "00000000-0000-4000-8000-000000000001",
+      "ownerId": "00000000-0000-4000-8000-000000000005"
+    }
+  },
+  "notification.created": {
+    "id": "00000000-0000-4000-8000-000000000120",
+    "organizationId": "00000000-0000-4000-8000-000000000001",
+    "aggregateId": "00000000-0000-4000-8000-000000000006",
+    "occurredAt": "2026-12-01T10:00:00.000Z",
+    "actorId": "00000000-0000-4000-8000-000000000002",
+    "traceparent": "00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01",
+    "schemaVersion": 1,
+    "type": "notification.created",
+    "aggregateType": "member",
+    "payload": {
+      "recipientId": "00000000-0000-4000-8000-000000000006",
+      "notification": {
+        "id": "00000000-0000-4000-8000-000000000008",
+        "type": "ASSIGNMENT",
+        "payload": {
+          "kind": "incident.assigned",
+          "incidentId": "00000000-0000-4000-8000-000000000003"
+        },
+        "status": "UNREAD",
+        "createdAt": "2026-12-01T10:00:00.000Z",
+        "readAt": null
+      }
+    }
+  },
+  "auth.login.succeeded": {
+    "id": "00000000-0000-4000-8000-000000000121",
+    "organizationId": "00000000-0000-4000-8000-000000000001",
+    "aggregateId": "00000000-0000-4000-8000-000000000005",
+    "occurredAt": "2026-12-01T10:00:00.000Z",
+    "actorId": "00000000-0000-4000-8000-000000000002",
+    "traceparent": "00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01",
+    "schemaVersion": 1,
+    "type": "auth.login.succeeded",
+    "aggregateType": "member",
+    "payload": {
+      "userId": "00000000-0000-4000-8000-000000000005"
+    }
+  },
+  "auth.logout": {
+    "id": "00000000-0000-4000-8000-000000000122",
+    "organizationId": "00000000-0000-4000-8000-000000000001",
+    "aggregateId": "00000000-0000-4000-8000-000000000005",
+    "occurredAt": "2026-12-01T10:00:00.000Z",
+    "actorId": "00000000-0000-4000-8000-000000000002",
+    "traceparent": "00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01",
+    "schemaVersion": 1,
+    "type": "auth.logout",
+    "aggregateType": "member",
+    "payload": {
+      "userId": "00000000-0000-4000-8000-000000000005"
+    }
+  }
+}
