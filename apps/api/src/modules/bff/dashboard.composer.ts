@@ -43,6 +43,15 @@ type PartialOverview = {
   [Name in keyof Overview]: Overview[Name] | null
 } & { degraded: string[] }
 
+// Thrown instead of returning a partial overview, so that caching strategies
+// (which cache what `load` returns) never store one, and carrying the parts that
+// did load.
+class IncompleteOverview extends Error {
+  constructor(readonly partial: PartialOverview) {
+    super("The dashboard overview is incomplete")
+  }
+}
+
 // API composition: one request for a screen that needs several reads. The
 // composer calls each source in parallel and merges the answers, so the client
 // makes one round trip instead of four and the server decides what to do when
@@ -99,36 +108,25 @@ export class DashboardComposer {
           })
       if (fresh) await cache.set(key, overview, ttlSeconds)
       return { ...overview, degraded: [] }
-    } catch {
-      // At least one part failed; ask for each on its own so the others still
-      // reach the screen. This path is not cached.
+    } catch (error) {
+      // A part was missing: show the ones that loaded. They were asked for once,
+      // and the error carries them, so nothing is requested twice.
+      if (error instanceof IncompleteOverview) return error.partial
+      // The cache or its strategy failed rather than a part; ask for each part
+      // on its own. This path is not cached either.
       return this.loadPartially(organizationId)
     }
   }
 
-  private loadOverview(organizationId: string): Promise<Overview> {
-    const { partTimeoutMs, activeIncidentLimit } = this.options
-    return Promise.all([
-      withTimeout(
-        () => this.sources.stats(organizationId),
-        partTimeoutMs,
-        "stats"
-      ),
-      withTimeout(
-        () => this.sources.activeIncidents(organizationId, activeIncidentLimit),
-        partTimeoutMs,
-        "activeIncidents"
-      ),
-      withTimeout(
-        () => this.sources.services(organizationId),
-        partTimeoutMs,
-        "services"
-      ),
-    ]).then(([stats, activeIncidents, services]) => ({
-      stats,
-      activeIncidents,
-      services,
-    }))
+  // Every part, each asked for once. Succeeds only when all three loaded, so
+  // the caller can cache the result; otherwise it throws with what it got.
+  private async loadOverview(organizationId: string): Promise<Overview> {
+    const partial = await this.loadPartially(organizationId)
+    const { stats, activeIncidents, services } = partial
+    if (stats === null || activeIncidents === null || services === null) {
+      throw new IncompleteOverview(partial)
+    }
+    return { stats, activeIncidents, services }
   }
 
   private async loadPartially(
