@@ -56,6 +56,8 @@ const schema = z.object({
   EVENT_LOOP_LAG_SHED_MS: positiveInt(250),
   RATE_LIMIT_USER_PER_MINUTE: positiveInt(500),
   RATE_LIMIT_ANON_PER_MINUTE: positiveInt(120),
+  // Credential endpoints (register, login), per IP. security-design.md sets 20.
+  RATE_LIMIT_AUTH_PER_HOUR: positiveInt(20),
 
   // ── Shutdown ───────────────────────────────────────────────────────────────
   // After /ready starts failing, wait this long before closing anything so the

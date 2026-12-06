@@ -6,6 +6,7 @@ import {
   loginSchema,
   registerSchema,
 } from "@workspace/shared"
+import { env } from "../../env.js"
 import { clearTokenCookies, setTokenCookies } from "../../lib/cookies.js"
 import { AuthenticationError } from "../../lib/errors.js"
 import { parseInput } from "../../lib/validate.js"
@@ -15,10 +16,11 @@ import * as authService from "./auth.service.js"
 
 export const authRouter: ExpressRouter = Router()
 
-// 20 attempts per hour per IP on credential endpoints (security-design.md).
+// Attempts per hour per IP on credential endpoints: 20 unless configured
+// (security-design.md).
 const credentialLimit = rateLimit({
   name: "auth",
-  limit: 20,
+  limit: env.RATE_LIMIT_AUTH_PER_HOUR,
   windowSeconds: 60 * 60,
 })
 
