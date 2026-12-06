@@ -83,7 +83,8 @@ const schema = z.object({
   // has waited this long.
   PIPELINE_MAX_OUTBOX_AGE_SECONDS: positiveInt(60),
   // Port of the health/metrics listener of `worker.ts` (the API uses PORT).
-  WORKER_PORT: positiveInt(4001),
+  // Not 4001: that is the socket server's.
+  WORKER_PORT: positiveInt(4002),
 })
 
 export const env = loadConfig(schema)
