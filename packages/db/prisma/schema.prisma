@@ -373,7 +373,8 @@ model AuditLog {
 // incident events, so reading the dashboard is a few primary-key lookups
 // instead of grouping the incident table. Counters move by +1/-1 deltas, which
 // commute: redelivered (deduplicated) or reordered events converge on the same
-// totals. A maintenance job rebuilds the rows from Incident.
+// totals. The stats-drift-check maintenance job compares the rows with what is
+// in Incident and reports any difference; it does not repair it.
 model IncidentStat {
   organizationId String
   dimension      String
