@@ -40,6 +40,16 @@ export interface IdempotencyStore {
 
 type RedisCommands = Pick<Redis, "set" | "get" | "del">
 
+// The parsed value, or undefined for text that is not JSON at all.
+function parseJson(text: string): unknown {
+  try {
+    const value: unknown = JSON.parse(text)
+    return value
+  } catch {
+    return undefined
+  }
+}
+
 // SET ... NX is the atomic claim. Entries expire on their own, so a request
 // that dies while holding the key blocks retries for the lock time at most.
 export class RedisIdempotencyStore implements IdempotencyStore {
@@ -64,7 +74,7 @@ export class RedisIdempotencyStore implements IdempotencyStore {
       const raw = await this.redis.get(key)
       if (raw === null) continue
 
-      const parsed = entrySchema.safeParse(JSON.parse(raw))
+      const parsed = entrySchema.safeParse(parseJson(raw))
       if (parsed.success) return parsed.data
       // Not something this store wrote; refuse rather than overwrite it.
       throw new Error(`Unreadable idempotency entry at ${key}`)
