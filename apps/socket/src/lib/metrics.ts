@@ -7,7 +7,7 @@ export const metrics = new PrometheusMetrics({
   onError: (error) => logger.warn({ error }, "metrics recording failed"),
 })
 
-metrics.describe("socket_connections", "Open Socket.IO connections.")
+metrics.describe("socket_connections_active", "Open Socket.IO connections.")
 metrics.describe("socket_connections_total", "Connections accepted.")
 metrics.describe(
   "socket_disconnects_total",

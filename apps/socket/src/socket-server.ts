@@ -53,13 +53,13 @@ export function createSocketServer(options: SocketServerOptions): {
     // after the client sees "connect" is not missed.
     void joinBaseRooms(socket).then(() => {
       metrics.count("socket_connections_total")
-      metrics.gauge("socket_connections", io.engine.clientsCount)
+      metrics.gauge("socket_connections_active", io.engine.clientsCount)
       logger.info({ userId, organizationId }, "socket connected")
     })
 
     socket.on("disconnect", (reason) => {
       metrics.count("socket_disconnects_total", { reason })
-      metrics.gauge("socket_connections", io.engine.clientsCount)
+      metrics.gauge("socket_connections_active", io.engine.clientsCount)
       logger.info({ userId, reason }, "socket disconnected")
     })
   })
