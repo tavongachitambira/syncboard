@@ -74,7 +74,7 @@ metrics.describe(
 )
 metrics.describe(
   "consumer_messages_total",
-  "Messages handled by an event consumer, by consumer and outcome."
+  "Messages handled by an event consumer, by consumer and result (processed or duplicate)."
 )
 metrics.describe(
   "consumer_errors_total",

@@ -6,13 +6,16 @@ import type {
 } from "@workspace/chassis"
 import { RateLimitError } from "../lib/errors.js"
 import { infrastructure } from "../lib/infrastructure.js"
+import { metrics } from "../lib/metrics.js"
 
 // Applies a rate-limit strategy to a request key. The middleware does not know
 // which algorithm is behind the strategy (fixed window, sliding window, token
-// bucket); the algorithm is chosen where the limiter is built.
+// bucket); the algorithm is chosen where the limiter is built. `onLimited` runs
+// for every refused request, so a limiter can be counted.
 export function limitBy(
   strategy: RateLimitStrategy,
-  keyOf: (req: Request) => string
+  keyOf: (req: Request) => string,
+  onLimited?: () => void
 ): RequestHandler {
   return async (
     req: Request,
@@ -20,7 +23,10 @@ export function limitBy(
     next: NextFunction
   ): Promise<void> => {
     const decision = await strategy.consume(keyOf(req))
-    if (!decision.allowed) throw new RateLimitError(decision.retryAfterSeconds)
+    if (!decision.allowed) {
+      onLimited?.()
+      throw new RateLimitError(decision.retryAfterSeconds)
+    }
     next()
   }
 }
@@ -42,6 +48,7 @@ export function rateLimit(
   }
   return limitBy(
     factory.createRateLimiter(config, options.name),
-    (req) => req.ip ?? "unknown"
+    (req) => req.ip ?? "unknown",
+    () => metrics.count("rate_limited_total", { limiter: options.name })
   )
 }
