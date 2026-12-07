@@ -1,0 +1,12 @@
+# The build context is the repository root (docker build -f docker/Dockerfile .)
+**/node_modules
+**/.next
+**/.turbo
+**/dist
+**/coverage
+.git
+**/.env
+**/.env.*
+!**/.env.example
+*.pem
+docker

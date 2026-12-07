@@ -1,0 +1,198 @@
+# Reference deployment of the server side: the shape of a production setup
+# (separate web, worker and socket processes, a durable Redis and a cache
+# Redis, one entry point), not a tested one. See README.md.
+#
+#   cp docker/.env.example docker/.env      # then edit
+#   docker compose -f docker/compose.yaml --env-file docker/.env up --build
+name: syncboard
+
+x-service-defaults: &service-defaults
+  restart: unless-stopped
+  # Stop signals reach Node, which drains and exits (SHUTDOWN_TIMEOUT_MS).
+  stop_grace_period: 20s
+
+services:
+  postgres:
+    <<: *service-defaults
+    image: postgres:16
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in docker/.env}
+      POSTGRES_DB: syncboard
+    # The API logs statements slower than SLOW_QUERY_MS; this is the same from
+    # the database's side, for queries that never come through the API.
+    command: ["postgres", "-c", "log_min_duration_statement=200"]
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d syncboard"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+
+  # Event stream, queues, refresh tokens, counters: never evicts, persists.
+  redis:
+    <<: *service-defaults
+    image: redis:7
+    command:
+      - redis-server
+      - /usr/local/etc/redis/redis.conf
+      - --requirepass
+      - ${REDIS_PASSWORD:?set REDIS_PASSWORD in docker/.env}
+    environment:
+      REDISCLI_AUTH: ${REDIS_PASSWORD}
+    volumes:
+      - ./redis/durable.conf:/usr/local/etc/redis/redis.conf:ro
+      - redis-data:/data
+    healthcheck:
+      test: ["CMD-SHELL", "redis-cli ping | grep -q PONG"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+
+  # Caches only: evicts, does not persist (ADR-07).
+  redis-cache:
+    <<: *service-defaults
+    image: redis:7
+    command:
+      - redis-server
+      - /usr/local/etc/redis/redis.conf
+      - --requirepass
+      - ${REDIS_PASSWORD}
+    environment:
+      REDISCLI_AUTH: ${REDIS_PASSWORD}
+    volumes:
+      - ./redis/cache.conf:/usr/local/etc/redis/redis.conf:ro
+    healthcheck:
+      test: ["CMD-SHELL", "redis-cli ping | grep -q PONG"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+
+  # Applies the migrations, then exits. The services wait for it.
+  migrate:
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile
+      target: migrate
+    environment:
+      DATABASE_URL: postgresql://postgres:${POSTGRES_PASSWORD}@postgres:5432/syncboard
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: "no"
+
+  # Web process: HTTP only. Raise `replicas` to scale it (reload nginx after).
+  api:
+    <<: *service-defaults
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile
+      target: api
+    env_file: ../apps/api/.env
+    environment: &api-environment
+      NODE_ENV: production
+      PORT: "4000"
+      TRUST_PROXY: "1"
+      DATABASE_URL: postgresql://postgres:${POSTGRES_PASSWORD}@postgres:5432/syncboard
+      REDIS_URL: redis://:${REDIS_PASSWORD}@redis:6379
+      CACHE_REDIS_URL: redis://:${REDIS_PASSWORD}@redis-cache:6379
+      INTERNAL_TOKEN: ${INTERNAL_TOKEN:?set INTERNAL_TOKEN in docker/.env}
+      SERVICE_URL: http://api:4000
+      # Background work runs in the worker service, so it scales and fails on
+      # its own.
+      RUN_WORKERS: "false"
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      redis:
+        condition: service_healthy
+      redis-cache:
+        condition: service_healthy
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        - "fetch('http://127.0.0.1:4000/health').then((r) => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"
+      interval: 10s
+      timeout: 3s
+      retries: 6
+    deploy:
+      replicas: 2
+
+  # Outbox relay, event consumers and job workers, no API traffic.
+  worker:
+    <<: *service-defaults
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile
+      target: api
+    command: ["node", "--import", "tsx", "src/worker.ts"]
+    env_file: ../apps/api/.env
+    environment:
+      <<: *api-environment
+      # worker.ts always runs the background work; this only keeps the merged
+      # RUN_WORKERS=false of the web process from reading as a contradiction.
+      RUN_WORKERS: "true"
+      WORKER_PORT: "4002"
+      SERVICE_URL: http://worker:4002
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      redis:
+        condition: service_healthy
+      redis-cache:
+        condition: service_healthy
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        - "fetch('http://127.0.0.1:4002/health').then((r) => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"
+      interval: 10s
+      timeout: 3s
+      retries: 6
+
+  socket:
+    <<: *service-defaults
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile
+      target: socket
+    env_file: ../apps/socket/.env
+    environment:
+      NODE_ENV: production
+      PORT: "4001"
+      REDIS_URL: redis://:${REDIS_PASSWORD}@redis:6379
+      INTERNAL_TOKEN: ${INTERNAL_TOKEN}
+      SERVICE_URL: http://socket:4001
+    depends_on:
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        - "fetch('http://127.0.0.1:4001/health').then((r) => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"
+      interval: 10s
+      timeout: 3s
+      retries: 6
+
+  # The single entry point: /api/ -> api, /socket -> socket. The web app is not
+  # part of this stack; serve it from where you like and set WEB_URL to match.
+  nginx:
+    <<: *service-defaults
+    image: nginx:1.27
+    ports:
+      - "8080:80"
+    volumes:
+      - ./nginx.conf:/etc/nginx/nginx.conf:ro
+    depends_on:
+      - api
+      - socket
+
+volumes:
+  postgres-data:
+  redis-data:
