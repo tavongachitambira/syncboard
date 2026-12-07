@@ -46,11 +46,11 @@ describe("pages", () => {
 
 const redisUrl = process.env["TEST_REDIS_URL"]
 
-describe.skipIf(redisUrl === undefined)("scanKeys (Redis)", () => {
+describe.skipIf(!redisUrl)("scanKeys (Redis)", () => {
   it("finds every matching key across batches and nothing else", async () => {
     const { Redis } = await import("ioredis")
     const { scanKeys } = await import("../src/iteration/iterators.ts")
-    const redis = new Redis(redisUrl ?? "")
+    const redis = new Redis(redisUrl ?? "redis://localhost:6379")
     const prefix = `scan-test:${Date.now()}:`
 
     try {
