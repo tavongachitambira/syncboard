@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest"
+import { beforeAll, describe, expect, it } from "vitest"
 import { Client } from "./support/client.js"
 import {
   API,
@@ -10,7 +10,12 @@ import {
 } from "./support/world.js"
 
 describe.skipIf(!componentTestsEnabled)("the running API", () => {
-  const api = newClient()
+  // Built once the stack is up: a skipped suite still runs this callback, and
+  // there is no stack to build a client for.
+  let api: Client
+  beforeAll(() => {
+    api = newClient()
+  })
 
   describe("operations endpoints", () => {
     it("/health is a liveness answer in the documented shape", async () => {
