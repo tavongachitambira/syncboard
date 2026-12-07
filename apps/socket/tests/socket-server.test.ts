@@ -23,8 +23,12 @@ import {
 } from "./support/tokens.js"
 
 const { INCIDENT_JOIN, INCIDENT_LEAVE } = SocketEvents
-const ok: SocketAck = { ok: true }
-const invalid: SocketAck = { ok: false, code: ErrorCode.VALIDATION_ERROR }
+const ok: SocketAck = { success: true }
+// Same shape as a REST error body; the message is wording, not contract.
+const invalid = {
+  success: false,
+  error: { code: ErrorCode.VALIDATION_ERROR, message: expect.any(String) },
+}
 
 describe("socket server", () => {
   let h: Harness
@@ -358,8 +362,8 @@ describe("socket server", () => {
 
       // One too many.
       expect(await client.ack(INCIDENT_JOIN, { incidentId: uuid() })).toEqual({
-        ok: false,
-        code: ErrorCode.RATE_LIMITED,
+        success: false,
+        error: { code: ErrorCode.RATE_LIMITED, message: expect.any(String) },
       })
       // Already followed: not a new room, so still fine at the limit.
       expect(await client.ack(INCIDENT_JOIN, { incidentId: first })).toEqual(ok)

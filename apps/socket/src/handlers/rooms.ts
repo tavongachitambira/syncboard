@@ -11,6 +11,11 @@ import {
 // server's memory, so an unbounded count would let one client use it up.
 export const MAX_INCIDENT_ROOMS = 25
 
+const failure = (code: ErrorCode, message: string): SocketAck => ({
+  success: false,
+  error: { code, message },
+})
+
 function replyTo(ack: unknown): (value: SocketAck) => void {
   return typeof ack === "function"
     ? (value) => {
@@ -44,7 +49,7 @@ export function registerIncidentRoomHandlers(socket: Socket): void {
       const reply = replyTo(ack)
       const parsed = incidentRoomSchema.safeParse(payload)
       if (!parsed.success) {
-        reply({ ok: false, code: ErrorCode.VALIDATION_ERROR })
+        reply(failure(ErrorCode.VALIDATION_ERROR, "Validation failed."))
         return
       }
 
@@ -55,12 +60,17 @@ export function registerIncidentRoomHandlers(socket: Socket): void {
           name.startsWith(prefix)
         ).length
         if (following >= MAX_INCIDENT_ROOMS) {
-          reply({ ok: false, code: ErrorCode.RATE_LIMITED })
+          reply(
+            failure(
+              ErrorCode.RATE_LIMITED,
+              `A connection can follow at most ${MAX_INCIDENT_ROOMS} incidents.`
+            )
+          )
           return
         }
         await socket.join(room)
       }
-      reply({ ok: true })
+      reply({ success: true })
     }
   )
 
@@ -70,12 +80,12 @@ export function registerIncidentRoomHandlers(socket: Socket): void {
       const reply = replyTo(ack)
       const parsed = incidentRoomSchema.safeParse(payload)
       if (!parsed.success) {
-        reply({ ok: false, code: ErrorCode.VALIDATION_ERROR })
+        reply(failure(ErrorCode.VALIDATION_ERROR, "Validation failed."))
         return
       }
 
       await socket.leave(Rooms.incident(organizationId, parsed.data.incidentId))
-      reply({ ok: true })
+      reply({ success: true })
     }
   )
 }

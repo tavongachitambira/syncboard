@@ -116,7 +116,7 @@ describe.skipIf(!componentTestsEnabled)("realtime delivery", () => {
       RealtimeClient.connect(engineer),
       RealtimeClient.connect(admin),
     ])
-    expect(await follower.follow(incident)).toMatchObject({ ok: true })
+    expect(await follower.follow(incident)).toMatchObject({ success: true })
 
     const updated = await owner.client.patch(`${API}/incidents/${incident}`, {
       title: "Followed, and renamed",
@@ -181,7 +181,7 @@ describe.skipIf(!componentTestsEnabled)("realtime delivery", () => {
       await tab.socket
         .timeout(3_000)
         .emitWithAck(SocketEvents.INCIDENT_LEAVE, { incidentId: incident })
-    ).toMatchObject({ ok: true })
+    ).toMatchObject({ success: true })
     await owner.client.patch(`${API}/incidents/${incident}`, {
       title: "Second change",
       version: 2,
