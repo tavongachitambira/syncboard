@@ -3,13 +3,19 @@
 // Convention: domain.action  — pure dot notation, no colon prefixes.
 // Scoping is provided by the room, not the event name:
 //   organization:{organizationId}  — org-wide events
-//   incident:{incidentId}          — incident-specific and presence events
+//   incident:{organizationId}:{incidentId} — incident-specific and presence events
 
 export const SocketEvents = {
   // ── Connection ─────────────────────────────────────────────────────────────
   // Server -> client when the access token expires. The client refreshes via
   // /auth/refresh and reconnects.
   AUTH_EXPIRED: "auth.expired",
+
+  // ── Client -> server ───────────────────────────────────────────────────────
+  // Subscribe to / unsubscribe from one incident's room. Payload:
+  // { incidentId }; the server acknowledges with a SocketAck.
+  INCIDENT_JOIN: "incident.join",
+  INCIDENT_LEAVE: "incident.leave",
 
   // ── Organization room ─────────────────────────────────────────────────────
   INCIDENT_CREATED: "incident.created",

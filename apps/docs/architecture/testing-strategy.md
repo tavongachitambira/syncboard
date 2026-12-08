@@ -223,9 +223,9 @@ Creating an incident should also create:
 
 - Assignments
 - Activity
-- Notifications
+- Outbox events
 
-All within one transaction.
+All within one transaction. Notifications, the audit entry and the dashboard counters are written afterwards by consumers of those events, each in a transaction of its own, so they are verified through the pipeline (see Notification Testing and Server-Side Test Suites).
 
 ---
 
@@ -303,19 +303,21 @@ Verify
 
 Verify
 
-Business event
+Business event (recorded in the outbox with the change)
 
 ↓
 
-Notification created
+Notification consumer creates the notification (database persistence)
 
 ↓
 
-WebSocket broadcast
+`notification.created` event
 
 ↓
 
-Database persistence
+WebSocket push to the recipient's own room, and to nobody else
+
+Also verify that nobody is told of their own action, that a notification is created once however many times its event is delivered, and that an inbox lists newest first, marks read once, and hides archived items unless asked.
 
 ---
 
@@ -332,6 +334,49 @@ Examples
 - Incident resolved
 
 Activities should be immutable.
+
+---
+
+# Server-Side Test Suites
+
+The API, the socket server and the chassis library each have a suite, run with `vitest run` from the package. Nothing beyond Node is needed to run them: the parts that need Postgres or Redis switch themselves on only when told where those are, and are skipped otherwise.
+
+| Suite | Where | Needs | Covers |
+|-------|-------|-------|--------|
+| API unit | `apps/api/tests/unit` | Nothing | Rules and wiring without I/O: the incident state machine and aggregate, the query builder, visitors, authorization policy, error translators, idempotency, the dashboard composer, history replay, saga recovery order, rate-limit middleware, and the Prisma schema reader. Also two checks on the code itself, below |
+| API component | `apps/api/tests/component` | `TEST_DATABASE_URL`, `TEST_REDIS_URL` | The real API and socket server, started as separate processes from their entry points, against real Postgres and Redis, driven over HTTP and WebSocket only |
+| Socket | `apps/socket/tests` | Nothing | Handshake and token expiry, rooms, the event bridge, the HTTP endpoints |
+| Chassis | `packages/chassis/tests` | `TEST_REDIS_URL` for the Redis-backed tests | Cache and rate-limit strategies, circuit breaker, retry and timeout, message broker, command bus, iterators, health and lifecycle pieces |
+
+## Checks on the code itself
+
+- **Architecture test.** Modules import each other only through `*.queries`, `*.cached` and `*.bus`; workspace packages respect their layering (`shared` stays usable in a browser, the chassis imports no other workspace package, the web app imports no server code); there are no import cycles. Each rule is also run against a seeded violation, so a rule that stopped matching anything would fail rather than pass quietly.
+- **Event contract test.** Every event type has a fixture, is handled by every consumer, and routes to the right socket room; a reader ignores fields a newer producer added and refuses an unknown schema version; nothing sent to a client contains an email address.
+- **Schema drift test** (a component test, because it reads the migrated database). Migrations are SQL files and `schema.prisma` describes the same database a second time. The test compares the migrated database's columns, indexes, foreign keys and enums with the schema (read by `tests/support/prisma-schema.ts`, without a Prisma engine) and fails when they disagree. It was checked by breaking each kind of difference on purpose.
+
+## Component tests
+
+What they cover: tenant isolation, incidents and their versioning, the catalogue (services, members), notifications, the dashboard and its cache, idempotent creation, the registration saga and its recovery, the outbox and the consumers, the maintenance jobs, delivery to sockets, and the schema.
+
+They need two things, which you provide:
+
+| Variable | Requirement |
+|----------|-------------|
+| `TEST_DATABASE_URL` | A database whose name ends in `_test`, with the migrations applied (`pnpm --filter @workspace/db exec prisma migrate deploy`, or each `migration.sql` applied with `psql`). **Every table is emptied before every run.** |
+| `TEST_REDIS_URL` | A Redis database other than 0, for example `redis://localhost:6379/15`. **It is emptied before every run.** |
+
+Both are refused when they do not look like test targets. With either missing, the component tests are skipped and `vitest run` still passes.
+
+The services are stopped with SIGTERM at the end, which exercises graceful shutdown. The run fails if either service logged anything at error level or did not stop in time, so an error that no assertion looked for still fails the build.
+
+One test starts a second process, a standalone worker, beside the API process that already runs the background work. Both compete for the same events while incidents are created, and the test checks that each event still has its audit entry, notification and dashboard count exactly once, that nothing is parked, that the worker logged no errors, and that it handled messages itself. Redelivery of a single message is covered separately, in the pipeline tests and the chassis broker tests (the Redis ones need `TEST_REDIS_URL`).
+
+## Not covered
+
+- The `Dockerfile`, `docker/compose.yaml` and the nginx configuration were validated as far as they can be without a container runtime (the Compose file with `docker compose config`, the nginx file with a parser, the Redis files by starting Redis with them). They have not been built or run.
+- More than one API process behind a load balancer, and more than one socket server. The tests run one of each, plus the second worker above.
+- Failover of Postgres or Redis, network partitions, and load or soak behaviour.
+- A continuous-integration workflow. The repository has none, so the component tests only run where someone provides the two variables.
 
 ---
 

@@ -1,12 +1,18 @@
 import { Router, type Router as ExpressRouter } from "express"
 import type { Request } from "express"
 import { createCommentSchema, updateCommentSchema } from "@workspace/shared"
+import type { Subject } from "../../authz/policy.js"
 import { parseInput } from "../../lib/validate.js"
 import { authenticate } from "../../middleware/authenticate.js"
 import { authorize } from "../../middleware/authorize.js"
 import * as commentsService from "./comments.service.js"
 
 export const commentsRouter: ExpressRouter = Router({ mergeParams: true })
+
+const actorOf = (req: Request): Subject => ({
+  id: req.caller.sub,
+  role: req.caller.role,
+})
 
 const param = (req: Request, name: string): string => {
   const value = req.params[name]
@@ -40,7 +46,7 @@ commentsRouter.patch("/:commentId", authorize("ENGINEER"), async (req, res) => {
     req.caller.organizationId,
     param(req, "incidentId"),
     param(req, "commentId"),
-    req.caller.sub,
+    actorOf(req),
     input
   )
   res.json({ success: true, data })
@@ -54,8 +60,7 @@ commentsRouter.delete(
       req.caller.organizationId,
       param(req, "incidentId"),
       param(req, "commentId"),
-      req.caller.sub,
-      req.caller.role
+      actorOf(req)
     )
     res.status(204).send()
   }

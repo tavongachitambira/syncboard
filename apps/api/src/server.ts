@@ -1,65 +1,75 @@
-import { app } from "./app.js"
+import { randomUUID } from "node:crypto"
+import { Lifecycle } from "@workspace/chassis"
+import { createApp } from "./app.js"
+import { httpServerHook } from "./bootstrap/http-hook.js"
+import { buildRuntime } from "./bootstrap/runtime.js"
 import { env } from "./env.js"
+import { exceptionTracker } from "./lib/exception-tracker.js"
 import { logger } from "./lib/logger.js"
-import { getDummyHash } from "./lib/password.js"
-import { prisma } from "./lib/prisma.js"
-import { redis } from "./lib/redis.js"
-import { verifyKeyPair } from "./lib/tokens.js"
+import { metrics } from "./lib/metrics.js"
 
+// Composition root. The chassis Lifecycle starts the parts in the order they
+// are registered (database, Redis, warm-up, background workers, then HTTP last
+// so nothing is served before it can work) and stops them in reverse on
+// SIGTERM/SIGINT: stop accepting requests, let in-flight ones finish, then stop
+// the workers, then close Redis and the database. If shutdown takes longer than
+// SHUTDOWN_TIMEOUT_MS the process exits with code 1.
 async function start(): Promise<void> {
-  await prisma.$queryRaw`SELECT 1`
-  await redis.connect()
-  // Build the login timing-equalisation hash now, not on the first request.
-  await getDummyHash()
-  await verifyKeyPair()
-
-  const server = app.listen(env.PORT, () => {
-    logger.info({ port: env.PORT, env: env.NODE_ENV }, "api listening")
+  const lifecycle = new Lifecycle({
+    logger,
+    tracker: exceptionTracker,
+    shutdownTimeoutMs: env.SHUTDOWN_TIMEOUT_MS,
+    drainDelayMs: env.DRAIN_DELAY_MS,
   })
 
-  let shuttingDown = false
-  const shutdown = async (signal: string): Promise<void> => {
-    if (shuttingDown) return
-    shuttingDown = true
-    logger.info({ signal }, "shutting down")
+  const runtime = buildRuntime({ instanceId: randomUUID(), role: "web" })
+  runtime.register(lifecycle)
 
-    // Don't hang forever on a stuck connection.
-    const forceExit = setTimeout(() => {
-      logger.error("graceful shutdown timed out, exiting")
-      process.exit(1)
-    }, 10_000)
-    forceExit.unref()
+  lifecycle.register(
+    httpServerHook({
+      name: "http",
+      port: env.PORT,
+      app: () =>
+        createApp({
+          readiness: runtime.readiness,
+          isDraining: () => lifecycle.draining,
+          internal: runtime.internalRouter,
+          eventLoopLagMs: runtime.eventLoopLagMs,
+        }),
+      onListening: () =>
+        logger.info(
+          {
+            port: env.PORT,
+            environment: env.NODE_ENV,
+            version: env.APP_VERSION,
+            gitSha: env.GIT_SHA,
+            workers: env.RUN_WORKERS,
+          },
+          "api listening"
+        ),
+    })
+  )
 
-    try {
-      // Stop accepting connections and wait for in-flight requests to finish
-      // *before* closing the database and Redis they are using. Closing those
-      // first (and exiting straight away) cut live requests off mid-response.
-      const closed = new Promise<void>((resolve, reject) => {
-        server.close((error) => (error ? reject(error) : resolve()))
-      })
-      // A connection that is busy now becomes idle once its response is sent;
-      // keep sweeping so keep-alive sockets don't hold shutdown open until
-      // their idle timeout.
-      const sweep = setInterval(() => server.closeIdleConnections(), 100)
-      try {
-        await closed
-      } finally {
-        clearInterval(sweep)
-      }
-      await prisma.$disconnect()
-      await redis.quit()
-      process.exit(0)
-    } catch (error) {
-      logger.error({ error }, "error during shutdown")
-      process.exit(1)
-    }
-  }
+  lifecycle.installProcessHandlers()
 
-  process.on("SIGTERM", () => void shutdown("SIGTERM"))
-  process.on("SIGINT", () => void shutdown("SIGINT"))
+  logger.info(
+    {
+      service: env.SERVICE_NAME,
+      version: env.APP_VERSION,
+      gitSha: env.GIT_SHA,
+      node: process.version,
+    },
+    "starting"
+  )
+  metrics.gauge("build_info", 1, {
+    version: env.APP_VERSION,
+    git_sha: env.GIT_SHA ?? "unknown",
+  })
+
+  await lifecycle.start()
 }
 
 start().catch((error: unknown) => {
-  logger.fatal({ error }, "failed to start")
+  logger.fatal({ error }, "Failed to start")
   process.exit(1)
 })

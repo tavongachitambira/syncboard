@@ -2,11 +2,11 @@
 
 **Project:** SyncBoard
 
-**Version:** 1.1
+**Version:** 1.2
 
-**Status:** Accepted (auth section revised to match ADR-02 v2.0)
+**Status:** Accepted (auth section revised to match ADR-02 v2.0; rooms and event delivery amended in 1.2)
 
-**Date:** 2025-01 (revised 2026-06)
+**Date:** 2025-01 (revised 2026-06, amended 2026-12)
 
 ---
 
@@ -23,7 +23,7 @@ SyncBoard requires bidirectional, low-latency communication between the server a
 The solution must:
 
 - Work reliably across browsers, proxies, and mobile networks
-- Support room-based event scoping (organization rooms, incident rooms)
+- Support room-based event scoping (organization, incident and per-user rooms)
 - Scale horizontally when a single server is insufficient
 - Authenticate connections with the same RS256 access token as the REST API (ADR-02)
 
@@ -40,15 +40,22 @@ Clients connect to the Socket.IO server on a dedicated path (`/socket`) proxied 
 Room structure:
 
 ```
-organization:{organizationId}   — org-wide events
-incident:{incidentId}           — incident-specific events
+organization:{organizationId}              — org-wide events (a new incident)
+incident:{organizationId}:{incidentId}     — events of one incident
+user:{userId}                              — events addressed to one person
 ```
+
+Every connection joins its organization's room and its own user room when it connects. It joins incident rooms on request with `incident.join` and leaves them with `incident.leave`; both carry `{ incidentId }` and answer through the acknowledgement callback (`{ success: true }`, or `{ success: false, error: { code, message } }` as in the error-handling guide, with `VALIDATION_ERROR` for a malformed payload and `RATE_LIMITED` past the cap below). A connection can follow at most 25 incidents at once, because rooms live in the server's memory.
+
+Room names are built by the server from the organization in the caller's verified token, never from the request. A client that sends another organization's incident id names a room nobody in its own organization is in, and no event is ever emitted to it, so tenant isolation needs no lookup and the socket server needs no database.
 
 Authentication uses the `access_token` cookie sent on the WebSocket handshake. The Socket.IO connection middleware verifies the RS256 signature and expiry with the public key (`jose`) before establishing the connection. `apps/socket` holds only the public key and shares no session code or store lookup with `apps/api`.
 
 The verified claims (`sub`, `organizationId`, `role`, `exp`) are stored on the socket. Every event handler checks `exp` in memory before processing; no Redis or database round-trip is involved. When the token has expired the server emits an authentication error, and the client refreshes via `/auth/refresh` and reconnects.
 
 Horizontal scaling uses `@socket.io/redis-adapter` with Redis Pub/Sub. This allows multiple Socket.IO instances to broadcast events across the cluster.
+
+Events reach the socket server from the domain event stream (ADR-08), not from the API calling it. The `socket-gateway` consumer group reads `syncboard.events`, a shared routing table (`packages/shared/src/events/socket-routing.ts`) turns each domain event into "emit this event to that room" or "disconnect everyone in that room", and the bridge (`apps/socket/src/bridge/event-bridge.ts`) applies it. Instances share the group, so each event is pushed by exactly one of them and the adapter carries it to the others' clients. Delivery is best effort: a client that is not connected misses the event and catches up through REST.
 
 Reconnection strategy: exponential backoff with randomized jitter to prevent thundering herd reconnection storms on server restart.
 
@@ -112,11 +119,11 @@ The Socket.IO server authenticates every connection using the access-token cooki
 
 Unauthenticated connections are rejected immediately.
 
-Every event handler verifies that the emitting socket has access to the target room (organization membership, incident access) before processing the event.
+No handler takes a room name from a client. Rooms are joined by construction (the organization and user rooms at connection, incident rooms through `incident.join`, whose name is built from the verified token), so a socket can only be in rooms of its own organization. A `member.removed` event disconnects the removed person's `user:{userId}` room; an access token already issued stays valid until it expires (ADR-02), so a removed member can reconnect with it for at most that long.
 
 Presence data is stored in Redis Sorted Sets with TTL, not in PostgreSQL. Presence is ephemeral by design.
 
-Event naming convention: `domain.action` in pure dot notation (e.g. `incident.updated`, `presence.joined`). Scoping is provided by the room, never by a prefix on the event name; room names (`organization:{id}`, `incident:{id}`) are the only place colons appear.
+Event naming convention: `domain.action` in pure dot notation (e.g. `incident.updated`, `presence.joined`). Scoping is provided by the room, never by a prefix on the event name; room names (`organization:{id}`, `incident:{organizationId}:{incidentId}`, `user:{id}`) are the only place colons appear.
 
 ---
 
@@ -126,3 +133,4 @@ Event naming convention: `domain.action` in pure dot notation (e.g. `incident.up
 | ------- | ------- | ------ |
 | 1.0     | 2025-01 | Original decision; authentication via the Express session cookie. |
 | 1.1     | 2026-06 | Authentication updated to the RS256 access-token cookie per ADR-02 v2.0; event naming clarified. |
+| 1.2     | 2026-12 | Incident rooms include the organization (`incident:{organizationId}:{incidentId}`) and are joined with `incident.join` / `incident.leave`; added the per-user room; events are delivered from the domain event stream (ADR-08). |

@@ -20,6 +20,7 @@
 - [Security Design](./architecture/security-design.md)
 - [Deployment Architecture](./architecture/deployment-architecture.md)
 - [Testing Strategy](./architecture/testing-strategy.md)
+- [Design Patterns](./architecture/design-patterns.md)
 
 ## Engineering
 
@@ -37,3 +38,5 @@
 - [ADR-04 — Yjs](./adr/adr-04-yjs.md)
 - [ADR-05 — PostgreSQL](./adr/adr-05-postgresql.md)
 - [ADR-06 — Redis](./adr/adr-06-redis.md)
+- [ADR-07 — Two Redis Roles](./adr/adr-07-redis-roles.md)
+- [ADR-08 — Event Pipeline](./adr/adr-08-event-pipeline.md)

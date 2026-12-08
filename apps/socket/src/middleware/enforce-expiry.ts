@@ -1,5 +1,14 @@
-import type { Socket } from "socket.io"
 import { SocketEvents } from "@workspace/shared"
+
+// The part of a Socket this module uses. A real Socket satisfies it; a test can
+// pass a plain object and a fake clock.
+export type ExpirableSocket = {
+  readonly caller: { readonly exp: number }
+  emit(event: string): unknown
+  disconnect(close?: boolean): unknown
+  once(event: "disconnect", listener: () => void): unknown
+  use(guard: (packet: unknown, next: (error?: Error) => void) => void): unknown
+}
 
 // The handshake proves the token was valid once; this keeps the connection from
 // outliving it (ADR-02). It compares exp from the verified claims against the
@@ -8,7 +17,7 @@ import { SocketEvents } from "@workspace/shared"
 // Two layers: a timer closes an idle connection at exp, and a per-event guard
 // covers any timer drift. In both cases the client gets auth.expired, refreshes
 // through /auth/refresh and reconnects with the new cookie.
-export function enforceExpiry(socket: Socket): void {
+export function enforceExpiry(socket: ExpirableSocket): void {
   const expiresAt = socket.caller.exp * 1000
 
   const expire = (): void => {

@@ -35,6 +35,9 @@ export const updateIncidentSchema = z
   )
 export type UpdateIncidentInput = z.infer<typeof updateIncidentSchema>
 
+export const assignMemberSchema = z.object({ memberId: z.uuid() })
+export type AssignMemberInput = z.infer<typeof assignMemberSchema>
+
 export const listIncidentsSchema = z.object({
   status: status.optional(),
   severity: severity.optional(),

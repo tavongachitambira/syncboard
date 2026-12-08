@@ -1,37 +1,54 @@
 import type { NextFunction, Request, RequestHandler, Response } from "express"
+import type {
+  InfrastructureFactory,
+  RateLimitConfig,
+  RateLimitStrategy,
+} from "@workspace/chassis"
 import { RateLimitError } from "../lib/errors.js"
-import { redis } from "../lib/redis.js"
+import { infrastructure } from "../lib/infrastructure.js"
+import { metrics } from "../lib/metrics.js"
 
-// INCR and EXPIRE run as one Lua script, so they are atomic. Issuing them as
-// separate commands left a gap: if the window ended between them, INCR
-// recreated the key with no expiry and that IP stayed blocked forever. The TTL
-// check also repairs a counter that already lost its expiry.
-const HIT = `
-local count = redis.call("INCR", KEYS[1])
-if count == 1 or redis.call("TTL", KEYS[1]) < 0 then
-  redis.call("EXPIRE", KEYS[1], ARGV[1])
-end
-return count
-`
-
-// Fixed-window counter per client IP (ADR-06).
-export function rateLimit(options: {
-  name: string
-  limit: number
-  windowSeconds: number
-}): RequestHandler {
+// Applies a rate-limit strategy to a request key. The middleware does not know
+// which algorithm is behind the strategy (fixed window, sliding window, token
+// bucket); the algorithm is chosen where the limiter is built. `onLimited` runs
+// for every refused request, so a limiter can be counted.
+export function limitBy(
+  strategy: RateLimitStrategy,
+  keyOf: (req: Request) => string,
+  onLimited?: () => void
+): RequestHandler {
   return async (
     req: Request,
     _res: Response,
     next: NextFunction
   ): Promise<void> => {
-    const key = `rl:${options.name}:${req.ip ?? "unknown"}`
-    const count = await redis.eval(HIT, 1, key, options.windowSeconds)
-
-    if (typeof count !== "number") {
-      throw new Error("Unexpected reply from the rate limit script")
+    const decision = await strategy.consume(keyOf(req))
+    if (!decision.allowed) {
+      onLimited?.()
+      throw new RateLimitError(decision.retryAfterSeconds)
     }
-    if (count > options.limit) throw new RateLimitError()
     next()
   }
+}
+
+// Fixed-window counter per client IP (ADR-06). Redis state, one atomic script
+// per request; keys look like rl:{name}:{ip}.
+export function rateLimit(
+  options: {
+    name: string
+    limit: number
+    windowSeconds: number
+  },
+  factory: InfrastructureFactory = infrastructure
+): RequestHandler {
+  const config: RateLimitConfig = {
+    kind: "fixed-window",
+    limit: options.limit,
+    windowSeconds: options.windowSeconds,
+  }
+  return limitBy(
+    factory.createRateLimiter(config, options.name),
+    (req) => req.ip ?? "unknown",
+    () => metrics.count("rate_limited_total", { limiter: options.name })
+  )
 }

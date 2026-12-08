@@ -1,15 +1,27 @@
-import { prisma as db } from "../../lib/prisma.js"
-import { AppError } from "../../lib/errors.js"
 import type {
+  CommentResponse,
   CreateCommentInput,
   UpdateCommentInput,
-  CommentResponse,
 } from "@workspace/shared"
+import {
+  canDeleteComment,
+  canEditComment,
+  enforce,
+  type Subject,
+} from "../../authz/policy.js"
+import { database } from "../../lib/database.js"
+import { AppError } from "../../lib/errors.js"
+import { unitOfWork } from "../../lib/events.js"
+import { prisma } from "../../lib/prisma.js"
+
+// Only what a comment shows of its author: never the rest of the user row.
+const commentInclude = {
+  author: { select: { id: true, displayName: true, avatarUrl: true } },
+} as const
 
 function toCommentResponse(c: {
   id: string
   incidentId: string
-  authorId: string
   content: string
   createdAt: Date
   author: { id: string; displayName: string; avatarUrl: string | null }
@@ -27,24 +39,31 @@ function toCommentResponse(c: {
   }
 }
 
-export async function listComments(
+const incidentNotFound = (): AppError =>
+  new AppError("INCIDENT_NOT_FOUND", "Incident not found", 404)
+
+const commentNotFound = (): AppError =>
+  new AppError("COMMENT_NOT_FOUND", "Comment not found", 404)
+
+export function listComments(
   organizationId: string,
   incidentId: string
 ): Promise<CommentResponse[]> {
-  // Verify incident belongs to this org
-  const incident = await db.incident.findFirst({
-    where: { id: incidentId, organizationId },
-  })
-  if (incident === null) {
-    throw new AppError("INCIDENT_NOT_FOUND", "Incident not found", 404)
-  }
+  return database.read(organizationId, async (client) => {
+    // Verify the incident belongs to this organization.
+    const incident = await client.incident.findFirst({
+      where: { id: incidentId, organizationId },
+      select: { id: true },
+    })
+    if (incident === null) throw incidentNotFound()
 
-  const comments = await db.comment.findMany({
-    where: { incidentId },
-    include: { author: true },
-    orderBy: { createdAt: "asc" },
+    const comments = await client.comment.findMany({
+      where: { incidentId },
+      include: commentInclude,
+      orderBy: { createdAt: "asc" },
+    })
+    return comments.map(toCommentResponse)
   })
-  return comments.map(toCommentResponse)
 }
 
 export async function createComment(
@@ -53,82 +72,112 @@ export async function createComment(
   authorId: string,
   input: CreateCommentInput
 ): Promise<CommentResponse> {
-  const incident = await db.incident.findFirst({
+  const incident = await prisma.incident.findFirst({
     where: { id: incidentId, organizationId },
+    select: { id: true },
   })
-  if (incident === null) {
-    throw new AppError("INCIDENT_NOT_FOUND", "Incident not found", 404)
-  }
+  if (incident === null) throw incidentNotFound()
 
-  const comment = await db.$transaction(async (tx) => {
-    const c = await tx.comment.create({
+  return unitOfWork.run(async ({ tx, emit, recordActivity }) => {
+    const row = await tx.comment.create({
       data: { incidentId, authorId, content: input.content },
-      include: { author: true },
+      include: commentInclude,
     })
-    await tx.activity.create({
-      data: {
-        incidentId,
-        actorId: authorId,
-        type: "COMMENT_ADDED",
-        payload: { commentId: c.id },
-      },
+    await recordActivity({
+      organizationId,
+      incidentId,
+      actorId: authorId,
+      type: "COMMENT_ADDED",
+      payload: { commentId: row.id },
     })
-    return c
-  })
 
-  return toCommentResponse(comment)
+    const comment = toCommentResponse(row)
+    emit({
+      type: "incident.comment.created",
+      organizationId,
+      aggregateType: "incident",
+      aggregateId: incidentId,
+      actorId: authorId,
+      payload: { comment },
+    })
+    return comment
+  })
 }
 
-export async function updateComment(
+export function updateComment(
   organizationId: string,
   incidentId: string,
   commentId: string,
-  actorId: string,
+  actor: Subject,
   input: UpdateCommentInput
 ): Promise<CommentResponse> {
-  const comment = await db.comment.findFirst({
-    where: { id: commentId, incidentId, incident: { organizationId } },
-    include: { author: true },
-  })
-  if (comment === null) {
-    throw new AppError("COMMENT_NOT_FOUND", "Comment not found", 404)
-  }
-  if (comment.authorId !== actorId) {
-    throw new AppError("FORBIDDEN", "You can only edit your own comments", 403)
-  }
+  return unitOfWork.run(async ({ tx, emit }) => {
+    const existing = await tx.comment.findFirst({
+      where: { id: commentId, incidentId, incident: { organizationId } },
+      select: { authorId: true },
+    })
+    if (existing === null) throw commentNotFound()
 
-  const updated = await db.comment.update({
-    where: { id: commentId },
-    data: { content: input.content },
-    include: { author: true },
+    enforce(
+      canEditComment,
+      actor,
+      { ownerId: existing.authorId },
+      "You can only edit your own comments"
+    )
+
+    const row = await tx.comment.update({
+      where: { id: commentId },
+      data: { content: input.content },
+      include: commentInclude,
+    })
+
+    const comment = toCommentResponse(row)
+    emit({
+      type: "incident.comment.updated",
+      organizationId,
+      aggregateType: "incident",
+      aggregateId: incidentId,
+      actorId: actor.id,
+      payload: { comment },
+    })
+    return comment
   })
-  return toCommentResponse(updated)
 }
 
-export async function deleteComment(
+export function deleteComment(
   organizationId: string,
   incidentId: string,
   commentId: string,
-  actorId: string,
-  actorRole: string
+  actor: Subject
 ): Promise<void> {
-  const comment = await db.comment.findFirst({
-    where: { id: commentId, incidentId, incident: { organizationId } },
-  })
-  if (comment === null) {
-    throw new AppError("COMMENT_NOT_FOUND", "Comment not found", 404)
-  }
+  return unitOfWork.run(async ({ tx, emit }) => {
+    const existing = await tx.comment.findFirst({
+      where: { id: commentId, incidentId, incident: { organizationId } },
+      select: { authorId: true },
+    })
+    if (existing === null) throw commentNotFound()
 
-  const isOwner = comment.authorId === actorId
-  const isAdmin = actorRole === "ADMIN" || actorRole === "OWNER"
-
-  if (!isOwner && !isAdmin) {
-    throw new AppError(
-      "FORBIDDEN",
-      "You can only delete your own comments",
-      403
+    enforce(
+      canDeleteComment,
+      actor,
+      { ownerId: existing.authorId },
+      "You can only delete your own comments"
     )
-  }
 
-  await db.comment.delete({ where: { id: commentId } })
+    // deleteMany, not delete: a concurrent delete leaves nothing to remove and
+    // is reported as not found instead of failing the transaction.
+    const { count } = await tx.comment.deleteMany({
+      where: { id: commentId, incidentId },
+    })
+    if (count === 0) throw commentNotFound()
+
+    emit({
+      type: "incident.comment.deleted",
+      organizationId,
+      aggregateType: "incident",
+      aggregateId: incidentId,
+      actorId: actor.id,
+      payload: { incidentId, commentId },
+    })
+  })
 }

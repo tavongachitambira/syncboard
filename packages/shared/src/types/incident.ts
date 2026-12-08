@@ -90,3 +90,40 @@ export type ActivityResponse = {
   payload: Record<string, unknown>
   createdAt: string
 }
+
+// Dashboard counters, served from a read model kept up to date by events (see
+// the stats consumer), so they are cheap to read and may trail writes by a
+// moment.
+export type IncidentStatsResponse = {
+  // All incidents, resolved or not.
+  total: number
+  // Incidents that are not resolved.
+  active: number
+  byStatus: Record<IncidentStatus, number>
+  activeBySeverity: Record<Severity, number>
+}
+
+export type IncidentHistoryEntry = {
+  activityId: string
+  type: ActivityType
+  actorId: string
+  at: string
+  // The incident as it stood right after this step.
+  state: {
+    title: string
+    severity: Severity
+    status: IncidentStatus
+    assigneeIds: string[]
+  }
+}
+
+// An incident's timeline, derived by replaying its activity trail.
+export type IncidentHistoryResponse = {
+  timeline: IncidentHistoryEntry[]
+  // Whether replaying the trail reproduces the stored incident. Null when the
+  // trail cannot be replayed (an incident created before the trail recorded
+  // everything needed).
+  consistent: boolean | null
+  // The fields in which the two disagree.
+  differences: string[]
+}
