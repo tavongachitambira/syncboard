@@ -145,8 +145,19 @@ function setup(behaviour: Behaviour = {}, maxCompensationAttempts?: number) {
     return { undoOf, id: instance.id }
   }
 
-  // A moment far enough ahead for a sweep to find the saga stale.
+  // A moment far enough ahead for a sweep to find the saga stale. Right for one
+  // sweep at a time. A claim stamps updatedAt with the real clock, so on this
+  // clock a saga that was just claimed is still stale to the next sweep; for
+  // sweeps that overlap, use `goneStale` and the real clock.
   const later = (): Date => new Date(Date.now() + 10 * 60_000)
+
+  // Makes the saga look as if it last made progress ten minutes ago, in real
+  // time, so that a sweep using the real clock finds it stale.
+  const goneStale = (id: string) =>
+    db().sagaInstance.update({
+      where: { id },
+      data: { updatedAt: new Date(Date.now() - 10 * 60_000) },
+    })
 
   return {
     type,
@@ -158,6 +169,7 @@ function setup(behaviour: Behaviour = {}, maxCompensationAttempts?: number) {
     instanceOf,
     crashed,
     later,
+    goneStale,
   }
 }
 
@@ -341,13 +353,19 @@ describe.skipIf(!componentTestsEnabled)("the recovery sweep", () => {
 
   it("lets only one of several sweeps clean up the same saga", async () => {
     const compensated: string[] = []
-    const { orchestrator, crashed, exists, instanceOf, later } = setup({
+    const { orchestrator, crashed, exists, instanceOf, goneStale } = setup({
       compensated,
     })
     const { undoOf, id } = await crashed(2)
+    // Stale in real time and swept on the real clock, as in production: a
+    // sweep that looks after another has claimed the saga finds it fresh, and
+    // one that looked before is turned away by the compare-and-set. (A clock
+    // injected ahead would call the claimed saga stale again and let a slow
+    // sweep claim it a second time.)
+    await goneStale(id)
 
     const results = await Promise.all(
-      Array.from({ length: 4 }, () => orchestrator.recover(60_000, later()))
+      Array.from({ length: 4 }, () => orchestrator.recover(60_000))
     )
 
     expect(results.reduce((sum, result) => sum + result.recovered, 0)).toBe(1)

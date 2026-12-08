@@ -203,7 +203,10 @@ export class SagaOrchestrator {
       if (saga === undefined) continue
 
       // Compare-and-set on updatedAt: of several sweeps looking at the same
-      // saga, only one gets to clean it up.
+      // saga, only one gets to clean it up. The claim moves updatedAt too, so a
+      // sweep that looks afterwards finds the saga fresh and leaves it alone
+      // until it has made no progress for `staleAfterMs`. That is also how a
+      // sweep that dies half way is replaced: the next one takes over then.
       const claimed = await prisma.sagaInstance.updateMany({
         where: { id: instance.id, updatedAt: instance.updatedAt },
         data: { state: "COMPENSATING", attempts: { increment: 1 } },
