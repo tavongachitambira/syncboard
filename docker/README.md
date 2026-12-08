@@ -1,7 +1,7 @@
 # Reference deployment
 
 How the server side is meant to be run in production: a reverse proxy in front
-of web, worker and socket processes, a durable Redis for events and queues, and
+of API, worker and socket processes, a durable Redis for events and queues, and
 a separate Redis for caches. It is a starting point to adapt, **not a tested
 deployment**.
 
@@ -56,12 +56,19 @@ stack.
   load balancers that probe; set `DRAIN_DELAY_MS` so they see it fail before
   the process stops accepting connections.
 - **Worker:** the outbox relay, the event consumers and the job workers.
-  Several workers are safe: the relay claims rows with `FOR UPDATE SKIP LOCKED`,
-  consumers share a consumer group, and the dedupe ledger makes redelivery
-  harmless.
+  Several are meant to be safe: the relay claims rows with
+  `FOR UPDATE SKIP LOCKED`, consumers share a consumer group, and the dedupe
+  ledger makes redelivery harmless. One test runs a standalone worker
+  (`src/worker.ts`, started with `node --import tsx`, not from this image) beside
+  an API process that does the same work, and checks that every event still has
+  each effect exactly once. Beyond that pair, and under heavier contention for
+  the relay's rows, it is design, not something a test has shown.
 - **Socket:** instances share rooms through the Redis adapter. They also share
   one consumer group, so each event is handled by one instance, which emits to
-  the room across all of them.
+  the room across all of them. The compose file runs one, and so do the tests;
+  before running several, put sticky sessions in front of them (ADR-03), because
+  Socket.IO's polling fallback needs consecutive requests to reach the same
+  instance.
 - **Postgres:** the compose file runs one. With replicas, set
   `DATABASE_REPLICA_URLS` on the API; reads that tolerate lag use them.
 - **Redis:** `redis` must keep `noeviction` and AOF. Losing `redis-cache` costs
