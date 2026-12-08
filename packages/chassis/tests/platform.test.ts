@@ -364,7 +364,10 @@ describe("InfrastructureFactory (Abstract Factory)", () => {
 const redisUrl = process.env["TEST_REDIS_URL"]
 
 describe.skipIf(!redisUrl)("RedisServiceRegistry", () => {
-  const redis = new Redis(redisUrl ?? "redis://localhost:6379")
+  // The body of a skipped suite still runs, so connect only when a test does.
+  const redis = new Redis(redisUrl ?? "redis://localhost:6379", {
+    lazyConnect: true,
+  })
   const service = `svc-${randomUUID().slice(0, 8)}`
   afterAll(async () => {
     const keys = await redis.keys(`registry:${service}:*`)

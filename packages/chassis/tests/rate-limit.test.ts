@@ -86,7 +86,10 @@ describe("in-memory strategies (deterministic clock)", () => {
 const redisUrl = process.env["TEST_REDIS_URL"]
 
 describe.skipIf(!redisUrl)("Redis strategies", () => {
-  const redis = new Redis(redisUrl ?? "redis://localhost:6379")
+  // The body of a skipped suite still runs, so connect only when a test does.
+  const redis = new Redis(redisUrl ?? "redis://localhost:6379", {
+    lazyConnect: true,
+  })
   const prefix = `rl-test-${randomUUID()}:`
   afterAll(async () => {
     const keys = await redis.keys(`${prefix}*`)
