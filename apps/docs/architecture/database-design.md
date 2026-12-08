@@ -53,6 +53,10 @@ Design goals:
 | Yjs Snapshot           | PostgreSQL (`BYTEA`) |
 | Files (Future)         | Object Storage       |
 | Refresh Token Registry | Redis                |
+| Domain Events          | PostgreSQL outbox, then a Redis Stream (ADR-08) |
+| Audit Trail            | PostgreSQL           |
+| Dashboard Counters     | PostgreSQL           |
+| Caches                 | Redis (a separate instance when `CACHE_REDIS_URL` is set, ADR-07) |
 
 ---
 
@@ -65,6 +69,8 @@ Organization
 ├── Services
 ├── Invitations
 ├── API Keys
+├── AuditLog
+├── IncidentStat
 │
 └── Incidents
       │
@@ -73,6 +79,9 @@ Organization
       ├── Operations
       ├── IncidentDocument
       └── Notifications
+
+OutboxEvent, ProcessedMessage, SagaInstance
+(infrastructure tables: no foreign keys)
 ```
 
 ---
@@ -503,6 +512,174 @@ Notifications belong to exactly one recipient and are deleted when the recipient
 
 ---
 
+# Table: OutboxEvent
+
+Holds every domain event until it has been published to the event stream (ADR-08). A service writes an event here in the same transaction as the change it describes, so an event exists if and only if the change committed. A relay publishes the rows afterwards.
+
+Fields
+
+```
+id
+
+type
+
+organizationId
+
+aggregateType
+
+aggregateId
+
+actorId (nullable)
+
+payload JSONB
+
+traceparent (nullable)
+
+occurredAt
+
+publishedAt (nullable)
+
+attempts
+
+nextAttemptAt (nullable)
+
+lastError (nullable)
+
+deadAt (nullable)
+```
+
+`traceparent` is the W3C trace context of the request that caused the event, so the reactions to it can be found under the same trace id.
+
+A row is pending while `publishedAt` and `deadAt` are both null. The relay claims pending rows with `FOR UPDATE SKIP LOCKED`, publishes them in `occurredAt` order and sets `publishedAt`. A failed publish increments `attempts` and sets `nextAttemptAt` (with backoff) and `lastError`. After `OUTBOX_MAX_ATTEMPTS` attempts the row is parked: `deadAt` is set and the relay leaves it alone until `POST /internal/outbox/{eventId}/retry` clears it.
+
+Indexes
+
+```text
+(publishedAt, deadAt, nextAttemptAt, occurredAt)    -- the relay's poll
+
+(aggregateType, aggregateId, occurredAt)            -- the events of one aggregate
+```
+
+There are no foreign keys: the table is infrastructure, and an event about a row that was deleted since must still be deliverable. Published rows are deleted after `OUTBOX_RETENTION_DAYS` (7) by the `outbox-cleanup` job; parked rows are kept, because a person has to look at them.
+
+---
+
+# Table: ProcessedMessage
+
+The ledger that makes consumers idempotent. The event stream delivers a message at least once, so a consumer records `(consumer, messageId)` in the same transaction as its own writes; a redelivered message finds the row and does nothing.
+
+Fields
+
+```
+consumer
+
+messageId
+
+processedAt
+```
+
+Primary key `(consumer, messageId)`. Index on `processedAt` for the `processed-message-cleanup` job, which deletes rows older than the outbox retention (a message cannot be redelivered after that long). No foreign keys.
+
+---
+
+# Table: AuditLog
+
+An append-only record of what happened, written by the audit consumer, one row per domain event it understands.
+
+Fields
+
+```
+id
+
+organizationId
+
+actorId (nullable)
+
+action
+
+resourceType
+
+resourceId
+
+metadata JSONB
+
+traceId (nullable)
+
+occurredAt
+
+recordedAt
+```
+
+`id` is the event's id, so one event can never produce two rows, whatever the ledger says. `action` is the event type (for example `incident.created`). `occurredAt` is when it happened and `recordedAt` when the row was written; the difference is the pipeline's lag. `metadata` holds identifiers and what changed, never content such as comment text or email addresses.
+
+Indexes
+
+```text
+(organizationId, occurredAt DESC)
+
+(resourceType, resourceId, occurredAt)
+```
+
+Rows are never updated or deleted individually; they go when their organization is deleted. Nothing in the API reads the table yet.
+
+---
+
+# Table: IncidentStat
+
+A read model: the counters behind the incident statistics and the dashboard, so they do not need `COUNT(*)` over the incidents table on every page load.
+
+Fields
+
+```
+organizationId
+
+dimension
+
+key
+
+count
+
+updatedAt
+```
+
+Primary key `(organizationId, dimension, key)`. Two dimensions exist: `status` (the key is an `IncidentStatus`) and `active_severity` (the key is a `Severity`, counted over incidents that are not resolved).
+
+The stats consumer adds or subtracts one per event. Increments commute, so the order of redelivery does not matter, and the ledger applies each event once. The `Incident` table stays the source of truth: the `stats-drift-check` job compares the two every 15 minutes while no event is in flight and reports differences in `incident_stats_drift_cells`. It detects drift; it does not repair it. A count below zero is read as zero.
+
+---
+
+# Table: SagaInstance
+
+The progress record of an orchestrated saga (today only registering an organization). The orchestrator writes the row before each step, so a process that dies half way leaves a record the recovery job can act on.
+
+Fields
+
+```
+id
+
+type
+
+state
+
+step
+
+params JSONB
+
+attempts
+
+lastError (nullable)
+
+createdAt
+
+updatedAt
+```
+
+`state` maps to `SagaState`: `RUNNING`, `COMPLETED`, `COMPENSATING`, `COMPENSATED` or `FAILED` (compensation gave up and a person must look). `step` is the number of steps started, so compensation knows where to walk back from. `params` holds only what undoing needs (for the registration saga, the new organization's and owner's ids, never a password or a hash).
+
+Index `(state, updatedAt)` serves the `saga-recovery` job, which runs every minute and rolls back sagas that have stopped moving for two minutes. Rows are kept after they finish; there is no cleanup job yet. No foreign keys.
+
+---
+
 # Future Billing Tables
 
 These remain largely as you designed them:
@@ -522,6 +699,8 @@ They should be isolated from the core incident domain.
 | Organization | Members      | Cascade                              |
 | Organization | Incidents    | Cascade                              |
 | Organization | Notifications| Cascade                              |
+| Organization | AuditLog     | Cascade                              |
+| Organization | IncidentStat | Cascade                              |
 | Incident     | Comments     | Cascade                              |
 | Incident     | Activities   | Cascade                              |
 | Incident     | Operations   | Cascade                              |
@@ -539,6 +718,8 @@ Primary read patterns:
 * User view: incidents assigned to a member.
 * Timeline: activities by incident.
 * Collaboration: operations by incident ordered by creation time.
+* Event relay: pending outbox rows, oldest first.
+* Audit: entries by organization or by resource, newest first.
 
 Representative indexes:
 
@@ -549,6 +730,10 @@ Assignment(userId)
 Activity(incidentId, createdAt)
 Operation(incidentId, createdAt)
 Comment(incidentId, createdAt)
+OutboxEvent(publishedAt, deadAt, nextAttemptAt, occurredAt)
+AuditLog(organizationId, occurredAt DESC)
+AuditLog(resourceType, resourceId, occurredAt)
+SagaInstance(state, updatedAt)
 ```
 
 ---
@@ -564,9 +749,18 @@ Examples:
 1. Insert Incident
 2. Insert Assignments
 3. Insert Activity
-4. Insert Notification(s)
+4. Insert OutboxEvent(s)
 
 Commit only if all succeed.
+
+Notifications are not part of this transaction. The notification consumer creates them when it handles events such as `incident.created` and assignments, in a transaction of its own, so a slow or failing notification can never roll back an incident. The same holds for the audit entry and the dashboard counters.
+
+**Handling an event** (every consumer)
+
+1. Insert `(consumer, messageId)` into `ProcessedMessage`, skipping if it exists. If it existed, stop: the message was already handled.
+2. Write the consumer's own rows.
+
+Commit both together, so a failure after step 1 rolls the ledger row back and the retry starts clean.
 
 ---
 
@@ -594,6 +788,11 @@ This protects structured fields such as status and severity. Collaborative notes
 | Operation    | Never delete                    |
 | Comment      | Hard delete (future moderation) |
 | API Key      | Revoke instead of delete        |
+| OutboxEvent  | Published rows deleted after 7 days; parked rows kept |
+| ProcessedMessage | Deleted after the same retention |
+| AuditLog     | Never deleted (removed with its organization) |
+| IncidentStat | Rewritten by consumers, never deleted individually |
+| SagaInstance | Kept (no cleanup job yet)       |
 | Organization | Archive (future)                |
 
 ---
@@ -637,6 +836,11 @@ This prevents accidental cross-tenant access.
 | Invitation       | `Invitation` *(new)*       |
 | APIKey           | `ApiKey` *(new)*           |
 | Notification     | `Notification` *(new)*     |
+| Domain event     | `OutboxEvent` *(new)*      |
+| Consumer ledger  | `ProcessedMessage` *(new)* |
+| Audit entry      | `AuditLog` *(new)*         |
+| Dashboard counter| `IncidentStat` *(new)*     |
+| Saga progress    | `SagaInstance` *(new)*     |
 | Subscription     | `Subscription`             |
 | BillingEvent     | `BillingEvent`             |
 

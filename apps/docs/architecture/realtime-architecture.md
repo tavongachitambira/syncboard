@@ -113,11 +113,11 @@ Open WebSocket
 
 ↓
 
-Join Organization Room
+Join Organization and User Rooms (the server, on connect)
 
 ↓
 
-Join Incident Room
+Join Incident Room (the client, with incident.join)
 
 ↓
 
@@ -178,16 +178,15 @@ organization:{organizationId}
 
 Used for:
 
-- Notifications
 - New incidents
-- Member activity
+- Member invitations
 
 ---
 
 Incident Room
 
 ```
-incident:{incidentId}
+incident:{organizationId}:{incidentId}
 ```
 
 Used for:
@@ -196,7 +195,29 @@ Used for:
 - Comments
 - Presence
 - Status changes
+- Assignments
 - Timeline updates
+
+---
+
+User Room
+
+```
+user:{userId}
+```
+
+Used for:
+
+- Notifications addressed to one person
+- Closing a person's connections when they are removed from the organization
+
+---
+
+Joining
+
+The server puts every connection in its organization room and its user room when it connects. A client follows an incident by emitting `incident.join` with `{ incidentId }` (a UUID) and stops with `incident.leave`. Both answer through the acknowledgement callback: `{ success: true }`, or `{ success: false, error: { code, message } }` (the shape in the error-handling guide) where `code` is `VALIDATION_ERROR` for a malformed payload or `RATE_LIMITED` when the connection already follows 25 incidents. Rooms live in the server's memory, so the number a connection can follow is capped.
+
+Room names are built by the server from the organization in the caller's verified token and never taken from the request. An incident id from another organization therefore names a room nobody in the caller's organization is in, and no event is ever emitted to it. The socket server needs no database lookup for this.
 
 ---
 
@@ -236,13 +257,27 @@ Emitted to the `organization:{organizationId}` room.
 incident.created
 
 member.invited
+```
 
+The `member.invited` message carries the invitation id and role, never the invitee's email address.
+
+---
+
+## User Events
+
+Emitted to the `user:{userId}` room of the recipient, so one member's mentions and assignments never reach the rest of the organization.
+
+```
 notification.created
 ```
+
+When a member is removed from the organization, the server disconnects every connection in their `user:{userId}` room. An access token that was already issued stays valid until it expires (ADR-02), so the client can reconnect with it for at most that long.
 
 ---
 
 ## Incident Events
+
+Emitted to the `incident:{organizationId}:{incidentId}` room.
 
 ```
 incident.updated
@@ -615,7 +650,7 @@ Resume Synchronization
 
 # Event Ordering
 
-Events are processed in creation order.
+Events are published in creation order, but a retry can repeat or reorder them (ADR-08), so a client must not rely on arrival order. It ignores an event whose `eventId` it has already seen and uses `timestamp` where order matters.
 
 Each event contains:
 
@@ -637,11 +672,13 @@ Clients ignore duplicate events.
 
 If broadcasting fails:
 
-1. Persist event
-2. Retry broadcast
+1. The event is already persisted: it was written to the outbox in the same transaction as the change
+2. Publishing to the event stream and the socket bridge retry
 3. Client catches up on reconnect
 
-Business data must never depend solely on websocket delivery.
+Delivery to a client is best effort. Only sockets connected at that moment receive an event, an event published while no socket server is running is not replayed, and a crash after a push can push the same event again. Business data must never depend solely on websocket delivery.
+
+How an event gets from a change to a socket is described in [ADR-08](../adr/adr-08-event-pipeline.md).
 
 ---
 
@@ -652,6 +689,8 @@ Version 1
 ```
 Single Socket.IO Server
 ```
+
+The code is ready for more than one instance but has only been run as one. The server uses the Redis adapter, and every instance joins one consumer group on the event stream, so each event would be pushed by exactly one instance and the adapter would carry it to clients on the others. `docker/` runs a single socket instance and so do the automated tests; running several needs sticky sessions at the load balancer for the polling transport (ADR-03).
 
 Future
 
@@ -734,10 +773,10 @@ Resume Editing
 
 Every websocket event must verify:
 
-- Authentication
-- Organization membership
-- Incident access
-- Event payload validation
+- Authentication: the handshake verifies the access token, and the token's `exp` is checked before every inbound event
+- Organization membership: room names come from the verified token, never from the request
+- Incident access: every member of an organization can read its incidents, so the incident id selects a room inside the caller's own organization and nothing more
+- Event payload validation: inbound payloads are parsed with a schema before a handler acts on them
 
 Clients cannot trust themselves.
 
@@ -767,7 +806,7 @@ presence.updated
 notification.created
 ```
 
-Event names use pure dot notation. The room provides scope; names never carry a room prefix. Colons appear only in room names (`organization:{id}`, `incident:{id}`).
+Event names use pure dot notation. The room provides scope; names never carry a room prefix. Colons appear only in room names (`organization:{id}`, `incident:{organizationId}:{incidentId}`, `user:{id}`).
 
 ---
 

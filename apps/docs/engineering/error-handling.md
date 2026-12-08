@@ -40,6 +40,7 @@ Consistent error handling ensures that failures are predictable, debuggable, and
 | Business Error | Rule violation, e.g. incident already resolved | 422 |
 | Rate Limit Error | Too many requests | 429 |
 | Internal Error | Unhandled failure | 500 |
+| Service Unavailable Error | The server is shedding load, a request timed out, or a dependency is down | 503 |
 
 ---
 
@@ -108,7 +109,15 @@ export class RateLimitError extends AppError {
     super("RATE_LIMITED", "Too many requests. Please try again later.", 429)
   }
 }
+
+export class ServiceUnavailableError extends AppError {
+  constructor(message = "The service is temporarily unavailable. Please try again shortly.") {
+    super("SERVICE_UNAVAILABLE", message, 503)
+  }
+}
 ```
+
+Two more errors belong to idempotent requests (see the `Idempotency-Key` header in the API design document): `IDEMPOTENCY_KEY_REUSED` (422) when a key is sent again with a different request, and `REQUEST_IN_PROGRESS` (409) while the request that holds the key has not finished.
 
 ---
 
@@ -125,6 +134,8 @@ All error responses follow a consistent shape.
   }
 }
 ```
+
+Errors that tell the client to wait (`RATE_LIMITED`, `REQUEST_IN_PROGRESS` and `SERVICE_UNAVAILABLE`) also send a `Retry-After` header, in seconds, when they know how long to wait.
 
 Validation errors include field-level details:
 
@@ -180,6 +191,8 @@ export function errorHandler(
 ```
 
 Stack traces and raw error messages from unexpected failures are logged server-side and never forwarded to the client.
+
+The implementation (`apps/api/src/middleware/error-handler.ts`) is a chain of translators rather than one `instanceof` check. Each translator recognises one kind of failure and turns it into a status, code, message and optional `Retry-After`; the first match wins. The chain covers application errors, body-parser errors, load shedding, an open circuit breaker and timeouts. An error no translator recognises is reported to the exception tracker and answered as a 500. A new kind of failure is a new translator, not another branch.
 
 ---
 
@@ -280,6 +293,8 @@ socket.on("document.updated", async (payload, callback) => {
 ```
 
 WebSocket errors never disconnect the client unless the error is an authentication failure.
+
+`incident.join` and `incident.leave` answer in this shape: `{ success: true }`, or `{ success: false, error: { code, message } }` with `VALIDATION_ERROR` for a malformed payload and `RATE_LIMITED` when a connection already follows its maximum of 25 incidents.
 
 ---
 
@@ -383,7 +398,10 @@ Do not log passwords, tokens, or secrets in error context.
 | `MEMBER_NOT_FOUND` | Member does not exist |
 | `ORGANIZATION_NOT_FOUND` | Organization does not exist |
 | `CONFLICT` | Optimistic lock version mismatch |
+| `IDEMPOTENCY_KEY_REUSED` | An `Idempotency-Key` was sent again with a different request (422) |
+| `REQUEST_IN_PROGRESS` | The request holding this `Idempotency-Key` has not finished; retry after `Retry-After` (409) |
 | `RATE_LIMITED` | Too many requests |
+| `SERVICE_UNAVAILABLE` | Load shedding, a timeout or a dependency that is down; retry after `Retry-After` (503) |
 | `INTERNAL_ERROR` | Unexpected server failure |
 
 ---
