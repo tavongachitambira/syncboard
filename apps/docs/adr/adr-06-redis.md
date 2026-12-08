@@ -124,6 +124,8 @@ Redis must be configured with a password (`requirepass`) in production.
 
 TLS is enabled for Redis connections in production environments that support it.
 
-Redis memory usage must be monitored. Set a `maxmemory` policy appropriate for the instance size. `allkeys-lru` is recommended — it evicts the least recently used keys when memory is full, which is acceptable for presence and rate limit data.
+Redis memory usage must be monitored. Set a `maxmemory` policy appropriate for the instance size.
 
-A future billing queue (BullMQ) will use the same Redis instance. BullMQ jobs are stored as Redis sorted sets and survive Redis restarts if persistence (`AOF` or `RDB`) is enabled. Enable at least `AOF` persistence in production when BullMQ is introduced.
+> **Amended by [ADR-07](./adr-07-redis-roles.md).** The `allkeys-lru` recommendation that stood here no longer applies: Redis now also holds the event stream, queues, refresh tokens and idempotency keys, which must never be evicted. The durable instance uses `noeviction` with AOF; caches live on a separate instance that may evict.
+
+BullMQ (maintenance tasks, now in place) uses the durable Redis instance. BullMQ jobs are stored as Redis sorted sets and survive Redis restarts if persistence (`AOF` or `RDB`) is enabled. Enable at least `AOF` persistence in production when BullMQ is introduced.
