@@ -178,7 +178,11 @@ function PasswordInput({
           onClick={() => setVisible((current) => !current)}
           className="absolute end-1.5 top-1/2 -translate-y-1/2 text-muted-foreground"
         >
-          {visible ? <EyeOffIcon /> : <EyeIcon />}
+          {visible ? (
+            <EyeOffIcon suppressHydrationWarning />
+          ) : (
+            <EyeIcon suppressHydrationWarning />
+          )}
         </Button>
       </div>
 

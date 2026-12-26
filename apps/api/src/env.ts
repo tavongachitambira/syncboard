@@ -48,7 +48,7 @@ const schema = z.object({
   // not exist until it is set.
   INTERNAL_TOKEN: z.string().min(16).optional(),
   PROMETHEUS_METRICS_ENABLED: z.stringbool().default(true),
-  SLOW_QUERY_MS: positiveInt(200),
+  SLOW_QUERY_MS: positiveInt(500),
 
   // ── Back pressure and rate limits ──────────────────────────────────────────
   MAX_IN_FLIGHT_REQUESTS: positiveInt(500),

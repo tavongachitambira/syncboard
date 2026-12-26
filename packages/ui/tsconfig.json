@@ -3,11 +3,11 @@
   "compilerOptions": {
     "module": "nodenext",
     "moduleResolution": "nodenext",
-
+    "noEmit": true,
 
     "paths": {
-      "@workspace/ui/*": ["./src/*"], 
-      "@components/*": ["./src/components/*"],
+      "@workspace/ui/*": ["./src/*"],
+      "@components/*": ["./src/components/*"]
     }
   },
   "include": ["."],
