@@ -1,0 +1,85 @@
+import type {
+  ActivityResponse,
+  DashboardResponse,
+  IncidentResponse,
+  PaginationMeta,
+  ServiceResponse,
+  UpdateIncidentInput,
+} from "@workspace/shared"
+import { apiFetch, apiFetchPage } from "@/lib/api"
+
+// Lists and timelines can be answered by a read replica, and the dashboard is
+// cached for a few seconds, so a read made straight after a write could miss
+// it. For a short while after this tab changes something, ask the API for its
+// primary copy instead.
+const STRONG_READS_MS = 30_000
+
+let lastWriteAt = 0
+
+function readOptions(): { consistency?: "strong" } {
+  return Date.now() - lastWriteAt < STRONG_READS_MS
+    ? { consistency: "strong" }
+    : {}
+}
+
+async function write<T>(request: () => Promise<T>): Promise<T> {
+  try {
+    return await request()
+  } finally {
+    // After a failure too: a lost response can still mean the change landed.
+    lastWriteAt = Date.now()
+  }
+}
+
+function incidentPath(incidentId: string): string {
+  return `/incidents/${encodeURIComponent(incidentId)}`
+}
+
+export function listIncidents(
+  query: URLSearchParams
+): Promise<{ data: IncidentResponse[]; pagination: PaginationMeta }> {
+  return apiFetchPage<IncidentResponse>(`/incidents?${query}`, readOptions())
+}
+
+export function getIncident(incidentId: string): Promise<IncidentResponse> {
+  return apiFetch<IncidentResponse>(incidentPath(incidentId), readOptions())
+}
+
+export function listActivities(
+  incidentId: string
+): Promise<ActivityResponse[]> {
+  return apiFetch<ActivityResponse[]>(
+    `${incidentPath(incidentId)}/activities`,
+    readOptions()
+  )
+}
+
+export function listServices(): Promise<ServiceResponse[]> {
+  return apiFetch<ServiceResponse[]>("/services", readOptions())
+}
+
+export function getDashboard(): Promise<DashboardResponse> {
+  return apiFetch<DashboardResponse>("/bff/dashboard", readOptions())
+}
+
+// The version in `input` is the one the person was looking at; the API answers
+// 409 CONFLICT if the incident has changed since.
+export function updateIncident(
+  incidentId: string,
+  input: UpdateIncidentInput
+): Promise<IncidentResponse> {
+  return write(() =>
+    apiFetch<IncidentResponse>(incidentPath(incidentId), {
+      method: "PATCH",
+      body: input,
+    })
+  )
+}
+
+export function resolveIncident(incidentId: string): Promise<IncidentResponse> {
+  return write(() =>
+    apiFetch<IncidentResponse>(`${incidentPath(incidentId)}/resolve`, {
+      method: "POST",
+    })
+  )
+}

@@ -1,13 +1,10 @@
 "use client"
 
-import { ActivityIcon } from "lucide-react"
-
-import { EmptyState } from "@components/empty-state"
 import { useSession } from "@/features/dashboard/session"
+import { ActiveIncidents } from "@/features/incidents/active-incidents"
 
 // The shell (nav, header, command palette, session loading) lives in app/dashboard/layout.tsx.
-// This page proves the session works end to end; the incident list replaces the empty state
-// in a later phase.
+// The overview shows what needs attention now; /dashboard/incidents has everything.
 export default function OverviewPage() {
   const { user, organization } = useSession()
 
@@ -21,11 +18,7 @@ export default function OverviewPage() {
           <span className="font-medium text-foreground">{organization.name}</span>.
         </p>
       </header>
-      <EmptyState
-        icon={<ActivityIcon />}
-        title="No incidents yet"
-        description="When your team opens an incident it will show up here, with its severity, status and owner. Nothing needs your attention right now."
-      />
+      <ActiveIncidents />
     </div>
   )
 }

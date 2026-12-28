@@ -10,6 +10,7 @@ import {
   MonitorIcon,
   MoonIcon,
   SettingsIcon,
+  SirenIcon,
   SunIcon,
   SunMoonIcon,
 } from "lucide-react"
@@ -40,6 +41,7 @@ import { SessionProvider, useSessionState } from "./session"
 
 const NAV: readonly NavItem[] = [
   { href: "/dashboard", label: "Overview", icon: <LayoutDashboardIcon />, exact: true },
+  { href: "/dashboard/incidents", label: "Incidents", icon: <SirenIcon /> },
   { href: "/dashboard/settings", label: "Settings", icon: <SettingsIcon /> },
 ]
 
@@ -122,6 +124,15 @@ function ShellFrame({ children }: { children: ReactNode }) {
         keywords: ["home", "dashboard", "incidents"],
         suggested: true,
         perform: () => router.push("/dashboard"),
+      },
+      {
+        id: "go-incidents",
+        label: "Go to Incidents",
+        group: "Navigate",
+        icon: <SirenIcon />,
+        keywords: ["outages", "alerts", "list", "search"],
+        suggested: true,
+        perform: () => router.push("/dashboard/incidents"),
       },
       {
         id: "go-settings",
