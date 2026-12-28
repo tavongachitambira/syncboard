@@ -45,6 +45,8 @@ import {
 } from "./filters"
 import { describeError } from "./format"
 import { IncidentTable } from "./incident-table"
+import { NewIncidentButton } from "./new-incident-button"
+import { canRespond } from "./permissions"
 
 const ALL = "all"
 const SEARCH_DELAY_MS = 300
@@ -262,6 +264,7 @@ export function IncidentList() {
           icon={<SirenIcon />}
           title="No incidents yet"
           description="When your team opens an incident it will show up here, with its severity, status and owner."
+          action={canRespond(user.role) ? <NewIncidentButton /> : undefined}
         />
       )
     }
@@ -279,16 +282,19 @@ export function IncidentList() {
     <div className="flex flex-col gap-4">
       <ListHeader
         action={
-          <Button
-            variant="outline"
-            size="sm"
-            loading={slow}
-            loadingLabel="Refreshing…"
-            onClick={page.reload}
-          >
-            <RefreshCwIcon data-icon="inline-start" />
-            Refresh
-          </Button>
+          <div className="flex gap-2">
+            <Button
+              variant="outline"
+              size="sm"
+              loading={slow}
+              loadingLabel="Refreshing…"
+              onClick={page.reload}
+            >
+              <RefreshCwIcon data-icon="inline-start" />
+              Refresh
+            </Button>
+            {canRespond(user.role) ? <NewIncidentButton size="sm" /> : null}
+          </div>
         }
       />
 

@@ -9,6 +9,7 @@ import {
   LogOutIcon,
   MonitorIcon,
   MoonIcon,
+  PlusIcon,
   SettingsIcon,
   SirenIcon,
   SunIcon,
@@ -37,6 +38,7 @@ import { BottomTabs, HeaderCluster, SidebarNav, type NavItem } from "@components
 import { Skeleton } from "@components/skeleton"
 import { Logo } from "@/components/logo"
 import { logout } from "@/features/auth/api"
+import { canRespond } from "@/features/incidents/permissions"
 import { SessionProvider, useSessionState } from "./session"
 
 const NAV: readonly NavItem[] = [
@@ -107,6 +109,9 @@ function ShellFrame({ children }: { children: ReactNode }) {
   const { setTheme } = useTheme()
   const { state, retry } = useSessionState()
 
+  const canCreate =
+    state.status === "ready" && canRespond(state.session.user.role)
+
   const signOut = useCallback(async () => {
     await logout()
     router.replace("/login")
@@ -134,6 +139,19 @@ function ShellFrame({ children }: { children: ReactNode }) {
         suggested: true,
         perform: () => router.push("/dashboard/incidents"),
       },
+      ...(canCreate
+        ? [
+            {
+              id: "create-incident",
+              label: "Create incident",
+              group: "Actions",
+              icon: <PlusIcon />,
+              keywords: ["new", "declare", "open", "report"],
+              suggested: true,
+              perform: () => router.push("/dashboard/incidents/new"),
+            },
+          ]
+        : []),
       {
         id: "go-settings",
         label: "Go to Settings",
@@ -163,7 +181,7 @@ function ShellFrame({ children }: { children: ReactNode }) {
         perform: signOut,
       },
     ],
-    [router, setTheme, signOut]
+    [canCreate, router, setTheme, signOut]
   )
 
   const user = state.status === "ready" ? state.session.user : null

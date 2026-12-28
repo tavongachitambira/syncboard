@@ -15,6 +15,7 @@ import { SeverityBadge, StatusBadge } from "@components/status"
 import { useDeferredBusy } from "@workspace/ui/hooks/use-deferred-busy"
 import { useSession } from "@/features/dashboard/session"
 import { useResource } from "@/hooks/use-resource"
+import { useReveal } from "@/hooks/use-reveal"
 import { ApiError } from "@/lib/api"
 import { ActivityTimeline } from "./activity-timeline"
 import { getIncident, listActivities, listServices } from "./api"
@@ -157,6 +158,7 @@ export function IncidentDetail({ incidentId }: { incidentId: string }) {
   const services = useResource("services", listServices)
 
   const [notice, setNotice] = useState<Notice | null>(null)
+  const noticeBanner = useReveal<HTMLDivElement>(notice)
   const heading = useRef<HTMLHeadingElement>(null)
   const refreshing = useDeferredBusy(incident.pending || activities.pending)
 
@@ -262,6 +264,8 @@ export function IncidentDetail({ incidentId }: { incidentId: string }) {
 
       {notice ? (
         <Banner
+          ref={noticeBanner}
+          className="scroll-mt-20"
           variant={notice.variant}
           title={notice.title}
           onDismiss={() => setNotice(null)}

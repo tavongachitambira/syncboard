@@ -57,6 +57,8 @@ type RequestOptions = {
   // Ask the API to answer from its primary database, so that a read made right
   // after a write is sure to see it.
   consistency?: "strong"
+  // Lets the API recognise a repeated write and answer it once.
+  idempotencyKey?: string
 }
 
 type Success = { data?: unknown; pagination?: PaginationMeta }
@@ -68,6 +70,9 @@ async function call(path: string, options: RequestOptions): Promise<Success> {
     headers: {
       "Content-Type": "application/json",
       ...(options.consistency && { "X-Consistency": options.consistency }),
+      ...(options.idempotencyKey && {
+        "Idempotency-Key": options.idempotencyKey,
+      }),
     },
     ...(options.body !== undefined && { body: JSON.stringify(options.body) }),
   })

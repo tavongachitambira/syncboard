@@ -10,10 +10,13 @@ import { Button } from "@components/button"
 import { EmptyState } from "@components/empty-state"
 import { ErrorState } from "@components/error-state"
 import { useDeferredBusy } from "@workspace/ui/hooks/use-deferred-busy"
+import { useSession } from "@/features/dashboard/session"
 import { useResource } from "@/hooks/use-resource"
 import { getDashboard } from "./api"
 import { describeError } from "./format"
 import { IncidentTable } from "./incident-table"
+import { NewIncidentButton } from "./new-incident-button"
+import { canRespond } from "./permissions"
 
 // "12 active, 2 critical". The counters are kept up to date by events and can
 // trail the list by a moment, so they never say less than what is shown.
@@ -33,6 +36,7 @@ function summarise({ activeIncidents, stats }: DashboardResponse): string {
 }
 
 export function ActiveIncidents() {
+  const { user } = useSession()
   const dashboard = useResource("dashboard", getDashboard)
   const refreshing = useDeferredBusy(dashboard.pending)
   const data = dashboard.data
@@ -78,6 +82,7 @@ export function ActiveIncidents() {
           icon={<SirenIcon />}
           title="No incidents yet"
           description="When your team opens an incident it will show up here, with its severity, status and owner. Nothing needs your attention right now."
+          action={canRespond(user.role) ? <NewIncidentButton /> : undefined}
         />
       ) : (
         <EmptyState
@@ -114,16 +119,19 @@ export function ActiveIncidents() {
         <h2 id="active-incidents" className="text-base font-semibold">
           Active incidents
         </h2>
-        <Button
-          variant="outline"
-          size="sm"
-          loading={refreshing}
-          loadingLabel="Refreshing…"
-          onClick={dashboard.reload}
-        >
-          <RefreshCwIcon data-icon="inline-start" />
-          Refresh
-        </Button>
+        <div className="flex gap-2">
+          <Button
+            variant="outline"
+            size="sm"
+            loading={refreshing}
+            loadingLabel="Refreshing…"
+            onClick={dashboard.reload}
+          >
+            <RefreshCwIcon data-icon="inline-start" />
+            Refresh
+          </Button>
+          {canRespond(user.role) ? <NewIncidentButton size="sm" /> : null}
+        </div>
       </div>
       {dashboard.error && data ? (
         <Banner variant="error" title="Couldn't refresh">

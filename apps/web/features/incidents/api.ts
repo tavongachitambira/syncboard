@@ -1,10 +1,13 @@
 import type {
   ActivityResponse,
+  CreateIncidentInput,
+  CreateServiceInput,
   DashboardResponse,
   IncidentResponse,
   PaginationMeta,
   ServiceResponse,
   UpdateIncidentInput,
+  UserResponse,
 } from "@workspace/shared"
 import { apiFetch, apiFetchPage } from "@/lib/api"
 
@@ -60,6 +63,33 @@ export function listServices(): Promise<ServiceResponse[]> {
 
 export function getDashboard(): Promise<DashboardResponse> {
   return apiFetch<DashboardResponse>("/bff/dashboard", readOptions())
+}
+
+export function listMembers(): Promise<UserResponse[]> {
+  return apiFetch<UserResponse[]>("/members", readOptions())
+}
+
+// Sending the same input with the same key again returns the incident made the
+// first time, so a retry after a lost answer is safe.
+export function createIncident(
+  input: CreateIncidentInput,
+  idempotencyKey: string
+): Promise<IncidentResponse> {
+  return write(() =>
+    apiFetch<IncidentResponse>("/incidents", {
+      method: "POST",
+      body: input,
+      idempotencyKey,
+    })
+  )
+}
+
+export function createService(
+  input: CreateServiceInput
+): Promise<ServiceResponse> {
+  return write(() =>
+    apiFetch<ServiceResponse>("/services", { method: "POST", body: input })
+  )
 }
 
 // The version in `input` is the one the person was looking at; the API answers
