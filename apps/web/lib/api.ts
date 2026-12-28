@@ -128,7 +128,8 @@ async function runRefresh(): Promise<boolean> {
   return await navigator.locks.request(REFRESH_LOCK, performRefresh)
 }
 
-function refreshSession(): Promise<boolean> {
+// Makes sure the access token is current. Also used by the socket connection.
+export function refreshSession(): Promise<boolean> {
   if (inFlightRefresh === undefined) {
     inFlightRefresh = runRefresh().finally(() => {
       inFlightRefresh = undefined

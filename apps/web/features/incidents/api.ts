@@ -25,6 +25,11 @@ function readOptions(): { consistency?: "strong" } {
     : {}
 }
 
+// Call when someone else has changed something: a replica may not have it yet.
+export function expectChanges(): void {
+  lastWriteAt = Date.now()
+}
+
 async function write<T>(request: () => Promise<T>): Promise<T> {
   try {
     return await request()

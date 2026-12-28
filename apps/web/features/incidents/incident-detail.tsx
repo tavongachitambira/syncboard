@@ -9,6 +9,7 @@ import { Banner } from "@components/banner"
 import { Button } from "@components/button"
 import { Card, CardContent, CardHeader } from "@components/card"
 import { ErrorState } from "@components/error-state"
+import { SyncPulse } from "@components/presence"
 import { Skeleton, SkeletonText } from "@components/skeleton"
 import { toast } from "@components/sonner"
 import { SeverityBadge, StatusBadge } from "@components/status"
@@ -17,11 +18,14 @@ import { useSession } from "@/features/dashboard/session"
 import { useResource } from "@/hooks/use-resource"
 import { useReveal } from "@/hooks/use-reveal"
 import { ApiError } from "@/lib/api"
+import type { LiveState } from "@/lib/realtime"
 import { ActivityTimeline } from "./activity-timeline"
-import { getIncident, listActivities, listServices } from "./api"
+import { expectChanges, getIncident, listActivities, listServices } from "./api"
 import { describeError, formatDateTime } from "./format"
 import { IncidentActions } from "./incident-actions"
 import { Assignees } from "./incident-table"
+import { useAnnounceOthers } from "./use-announce-others"
+import { useLiveIncident } from "./use-live-incident"
 
 type Notice = { variant: "warning" | "error"; title: string; message: string }
 
@@ -74,6 +78,12 @@ function explainFailure(error: unknown): {
       message: describeError(error),
     },
   }
+}
+
+// The indicator's own words say "Live" and "Reconnecting".
+const LIVE_LABEL: Partial<Record<LiveState, string>> = {
+  syncing: "Connecting",
+  offline: "Live updates off",
 }
 
 function BackToList() {
@@ -168,6 +178,13 @@ export function IncidentDetail({ incidentId }: { incidentId: string }) {
     if (services.error) services.reload()
   }
 
+  const live = useLiveIncident(incidentId, () => {
+    expectChanges()
+    incident.reload()
+    activities.reload()
+  })
+  useAnnounceOthers(incidentId, activities.data, user.id)
+
   function onSaved(updated: IncidentResponse) {
     incident.setData(updated)
     activities.reload()
@@ -250,16 +267,19 @@ export function IncidentDetail({ incidentId }: { incidentId: string }) {
             <StatusBadge status={data.status} />
           </div>
         </div>
-        <Button
-          variant="outline"
-          size="sm"
-          loading={refreshing}
-          loadingLabel="Refreshing…"
-          onClick={refresh}
-        >
-          <RefreshCwIcon data-icon="inline-start" />
-          Refresh
-        </Button>
+        <div className="flex items-center gap-3">
+          <SyncPulse state={live} label={LIVE_LABEL[live]} />
+          <Button
+            variant="outline"
+            size="sm"
+            loading={refreshing}
+            loadingLabel="Refreshing…"
+            onClick={refresh}
+          >
+            <RefreshCwIcon data-icon="inline-start" />
+            Refresh
+          </Button>
+        </div>
       </header>
 
       {notice ? (

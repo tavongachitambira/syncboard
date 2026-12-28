@@ -28,7 +28,11 @@ const assignment = z.object({
 
 // What happened, written to follow the person's name. An entry whose details
 // cannot be read still says that something happened.
-function describe({ type, payload, actor }: ActivityResponse): string {
+export function describeActivity({
+  type,
+  payload,
+  actor,
+}: ActivityResponse): string {
   switch (type) {
     case "INCIDENT_CREATED":
       return "opened the incident"
@@ -91,7 +95,7 @@ export function ActivityTimeline({
           <div className="flex min-w-0 flex-col gap-0.5">
             <p className="text-sm break-words">
               <span className="font-medium">{activity.actor.displayName}</span>{" "}
-              {describe(activity)}
+              {describeActivity(activity)}
             </p>
             <time
               dateTime={activity.createdAt}
