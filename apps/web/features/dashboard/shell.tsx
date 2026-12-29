@@ -9,7 +9,9 @@ import {
   LogOutIcon,
   MonitorIcon,
   MoonIcon,
+  PlusIcon,
   SettingsIcon,
+  SirenIcon,
   SunIcon,
   SunMoonIcon,
 } from "lucide-react"
@@ -36,10 +38,12 @@ import { BottomTabs, HeaderCluster, SidebarNav, type NavItem } from "@components
 import { Skeleton } from "@components/skeleton"
 import { Logo } from "@/components/logo"
 import { logout } from "@/features/auth/api"
+import { canRespond } from "@/features/incidents/permissions"
 import { SessionProvider, useSessionState } from "./session"
 
 const NAV: readonly NavItem[] = [
   { href: "/dashboard", label: "Overview", icon: <LayoutDashboardIcon />, exact: true },
+  { href: "/dashboard/incidents", label: "Incidents", icon: <SirenIcon /> },
   { href: "/dashboard/settings", label: "Settings", icon: <SettingsIcon /> },
 ]
 
@@ -105,6 +109,9 @@ function ShellFrame({ children }: { children: ReactNode }) {
   const { setTheme } = useTheme()
   const { state, retry } = useSessionState()
 
+  const canCreate =
+    state.status === "ready" && canRespond(state.session.user.role)
+
   const signOut = useCallback(async () => {
     await logout()
     router.replace("/login")
@@ -123,6 +130,28 @@ function ShellFrame({ children }: { children: ReactNode }) {
         suggested: true,
         perform: () => router.push("/dashboard"),
       },
+      {
+        id: "go-incidents",
+        label: "Go to Incidents",
+        group: "Navigate",
+        icon: <SirenIcon />,
+        keywords: ["outages", "alerts", "list", "search"],
+        suggested: true,
+        perform: () => router.push("/dashboard/incidents"),
+      },
+      ...(canCreate
+        ? [
+            {
+              id: "create-incident",
+              label: "Create incident",
+              group: "Actions",
+              icon: <PlusIcon />,
+              keywords: ["new", "declare", "open", "report"],
+              suggested: true,
+              perform: () => router.push("/dashboard/incidents/new"),
+            },
+          ]
+        : []),
       {
         id: "go-settings",
         label: "Go to Settings",
@@ -152,7 +181,7 @@ function ShellFrame({ children }: { children: ReactNode }) {
         perform: signOut,
       },
     ],
-    [router, setTheme, signOut]
+    [canCreate, router, setTheme, signOut]
   )
 
   const user = state.status === "ready" ? state.session.user : null
