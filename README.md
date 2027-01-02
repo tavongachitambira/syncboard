@@ -114,6 +114,24 @@ pnpm --filter @workspace/api test
 
 The API's component tests start the real API and socket server and need a migrated Postgres database whose name ends in `_test` and a Redis database other than 0, given as `TEST_DATABASE_URL` and `TEST_REDIS_URL` (the chassis uses `TEST_REDIS_URL` for its Redis-backed tests). **Both are emptied before every run.** Without them those tests are skipped. See the [testing strategy](apps/docs/architecture/testing-strategy.md#server-side-test-suites).
 
+### End-to-end tests
+
+Playwright drives the web app in a browser; the specs are in `apps/web/tests/e2e`. Install the browser once:
+
+```bash
+pnpm --filter web exec playwright install chromium
+```
+
+Then, with PostgreSQL and Redis running:
+
+```bash
+TEST_DATABASE_URL=postgresql://localhost:5432/syncboard_test \
+TEST_REDIS_URL=redis://localhost:6379/15 \
+pnpm --filter web test:e2e
+```
+
+The two variables follow the same rules as above (a migrated database whose name ends in `_test`, a Redis database other than 0), and **both are emptied before every run**. The run seeds the demo data, builds the web app, and starts its own API (port 4100), socket server (4101) and web app (3100), so `pnpm dev` can stay running. That build has the test addresses compiled into it, so run `pnpm build` again before using `pnpm start`. To use an installed Chrome instead of the downloaded browser, set `PLAYWRIGHT_CHANNEL=chrome`. The report of the last run is in `apps/web/playwright-report`.
+
 ## Scripts
 
 Run from the repository root.

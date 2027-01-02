@@ -423,7 +423,7 @@ Incident Workspace
 
 # End-to-End Testing
 
-Playwright verifies complete user workflows.
+Playwright verifies complete user workflows. The specs are in `apps/web/tests/e2e` and run with `pnpm --filter web test:e2e` (see the README for what they need). So far they cover signing in and incidents (the workflow below, plus the list, the incident page and the overview), not the other workflows.
 
 Examples
 

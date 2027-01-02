@@ -1,8 +1,7 @@
-import { Redis } from "ioredis"
 import { exportPKCS8, exportSPKI, generateKeyPair } from "jose"
-import { createPrismaClient } from "@workspace/db"
 import type { TestProject } from "vitest/node"
 import { ManagedService, freePort } from "./managed-service.js"
+import { emptyDatabase, emptyRedis } from "./reset.js"
 
 // The component tests run the real API and the real socket server (separate
 // processes, started from their entry points) against a real Postgres and
@@ -31,42 +30,6 @@ declare module "vitest" {
   }
 }
 
-async function emptyRedis(url: string): Promise<void> {
-  const database = Number(new URL(url).pathname.slice(1) || "0")
-  if (!Number.isInteger(database) || database === 0) {
-    throw new Error(
-      "TEST_REDIS_URL must select a dedicated database other than 0 (for example redis://localhost:6379/15): it is emptied before every run."
-    )
-  }
-  const redis = new Redis(url, { maxRetriesPerRequest: 1 })
-  try {
-    await redis.flushdb()
-  } finally {
-    redis.disconnect()
-  }
-}
-
-// Every table but the migration ledger, emptied, so a run starts from nothing
-// and cannot be affected by what an earlier (or killed) run left behind.
-async function emptyDatabase(url: string): Promise<void> {
-  const prisma = createPrismaClient(url, { maxConnections: 1 })
-  try {
-    await prisma.$executeRawUnsafe(`
-      DO $$
-      DECLARE name text;
-      BEGIN
-        FOR name IN
-          SELECT tablename FROM pg_tables
-          WHERE schemaname = 'public' AND tablename <> '_prisma_migrations'
-        LOOP
-          EXECUTE format('TRUNCATE TABLE %I RESTART IDENTITY CASCADE', name);
-        END LOOP;
-      END $$`)
-  } finally {
-    await prisma.$disconnect()
-  }
-}
-
 export default async function setup(
   project: TestProject
 ): Promise<() => Promise<void>> {
@@ -77,11 +40,6 @@ export default async function setup(
     return () => Promise.resolve()
   }
 
-  if (!/\/[^/?]*_test(\?|$)/.test(databaseUrl)) {
-    throw new Error(
-      "TEST_DATABASE_URL must name a database ending in _test: it is emptied before every run."
-    )
-  }
   await emptyDatabase(databaseUrl)
   await emptyRedis(redisUrl)
 
