@@ -1,12 +1,15 @@
 import type {
   ActivityResponse,
   AssignMemberInput,
+  CommentResponse,
+  CreateCommentInput,
   CreateIncidentInput,
   CreateServiceInput,
   DashboardResponse,
   IncidentResponse,
   PaginationMeta,
   ServiceResponse,
+  UpdateCommentInput,
   UpdateIncidentInput,
   UserResponse,
 } from "@workspace/shared"
@@ -143,5 +146,52 @@ export function unassignMember(
       `${incidentPath(incidentId)}/assignments/${encodeURIComponent(memberId)}`,
       { method: "DELETE" }
     )
+  )
+}
+
+function commentsPath(incidentId: string): string {
+  return `${incidentPath(incidentId)}/comments`
+}
+
+function commentPath(incidentId: string, commentId: string): string {
+  return `${commentsPath(incidentId)}/${encodeURIComponent(commentId)}`
+}
+
+// Oldest first, all of them: the API does not page comments.
+export function listComments(incidentId: string): Promise<CommentResponse[]> {
+  return apiFetch<CommentResponse[]>(commentsPath(incidentId), readOptions())
+}
+
+export function createComment(
+  incidentId: string,
+  input: CreateCommentInput
+): Promise<CommentResponse> {
+  return write(() =>
+    apiFetch<CommentResponse>(commentsPath(incidentId), {
+      method: "POST",
+      body: input,
+    })
+  )
+}
+
+export function updateComment(
+  incidentId: string,
+  commentId: string,
+  input: UpdateCommentInput
+): Promise<CommentResponse> {
+  return write(() =>
+    apiFetch<CommentResponse>(commentPath(incidentId, commentId), {
+      method: "PATCH",
+      body: input,
+    })
+  )
+}
+
+export function deleteComment(
+  incidentId: string,
+  commentId: string
+): Promise<void> {
+  return write(() =>
+    apiFetch<void>(commentPath(incidentId, commentId), { method: "DELETE" })
   )
 }

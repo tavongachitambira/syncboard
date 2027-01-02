@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto"
 import { expect, type APIRequestContext } from "@playwright/test"
 import type {
+  CommentResponse,
   IncidentResponse,
   IncidentStatus,
   Severity,
@@ -84,6 +85,27 @@ export class Api {
     return this.send("POST", `/incidents/${id}/resolve`)
   }
 
+  comments(incidentId: string): Promise<CommentResponse[]> {
+    return this.send("GET", `/incidents/${incidentId}/comments`)
+  }
+
+  comment(incidentId: string, content: string): Promise<CommentResponse> {
+    return this.send("POST", `/incidents/${incidentId}/comments`, { content })
+  }
+
+  editComment(
+    { incidentId, id }: CommentResponse,
+    content: string
+  ): Promise<CommentResponse> {
+    return this.send("PATCH", `/incidents/${incidentId}/comments/${id}`, {
+      content,
+    })
+  }
+
+  deleteComment({ incidentId, id }: CommentResponse): Promise<void> {
+    return this.send("DELETE", `/incidents/${incidentId}/comments/${id}`)
+  }
+
   async memberId(role: Role): Promise<string> {
     const members = await this.send<UserResponse[]>("GET", "/members")
     const member = members.find(({ email }) => email === PEOPLE[role].email)
@@ -105,6 +127,8 @@ export class Api {
       response.ok(),
       `${method} ${path}: ${response.status()} ${await response.text()}`
     ).toBe(true)
+    // A deletion answers with no body.
+    if (response.status() === 204) return undefined as T
     const body = (await response.json()) as { data: T }
     return body.data
   }

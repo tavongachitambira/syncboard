@@ -59,6 +59,19 @@ export function useResource<T>(key: string, load: () => Promise<T>) {
     setSettled({ ...request.current, data })
   }, [])
 
+  // For a write that answers with only one item of what was read (a list, say):
+  // applies it to what is on screen, then reads the whole thing again, as a
+  // read already in flight may hold something this one doesn't.
+  const update = useCallback((change: (data: T) => T) => {
+    newest.current += 1
+    setSettled((previous) =>
+      previous?.data === undefined
+        ? previous
+        : { ...previous, data: change(previous.data) }
+    )
+    setAttempt((n) => n + 1)
+  }, [])
+
   const current = settled?.key === key ? settled : undefined
   const pending = current?.attempt !== attempt
 
@@ -70,5 +83,6 @@ export function useResource<T>(key: string, load: () => Promise<T>) {
     pending,
     reload,
     setData,
+    update,
   }
 }

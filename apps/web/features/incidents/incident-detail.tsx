@@ -20,10 +20,17 @@ import { useReveal } from "@/hooks/use-reveal"
 import { ApiError } from "@/lib/api"
 import type { LiveState } from "@/lib/realtime"
 import { ActivityTimeline } from "./activity-timeline"
-import { expectChanges, getIncident, listActivities, listServices } from "./api"
+import {
+  expectChanges,
+  getIncident,
+  listActivities,
+  listComments,
+  listServices,
+} from "./api"
 import { describeError, formatDateTime } from "./format"
 import { IncidentActions } from "./incident-actions"
 import { IncidentAssignees } from "./incident-assignees"
+import { IncidentComments } from "./incident-comments"
 import { IncidentTitle } from "./incident-title"
 import { canRespond } from "./permissions"
 import { useAnnounceOthers } from "./use-announce-others"
@@ -164,16 +171,20 @@ export function IncidentDetail({ incidentId }: { incidentId: string }) {
   const { user } = useSession()
   const incident = useResource(incidentId, () => getIncident(incidentId))
   const activities = useResource(incidentId, () => listActivities(incidentId))
+  const comments = useResource(incidentId, () => listComments(incidentId))
   const services = useResource("services", listServices)
 
   const [notice, setNotice] = useState<Notice | null>(null)
   const noticeBanner = useReveal<HTMLDivElement>(notice)
   const heading = useRef<HTMLHeadingElement>(null)
-  const refreshing = useDeferredBusy(incident.pending || activities.pending)
+  const refreshing = useDeferredBusy(
+    incident.pending || activities.pending || comments.pending
+  )
 
   function refresh() {
     incident.reload()
     activities.reload()
+    comments.reload()
     if (services.error) services.reload()
   }
 
@@ -181,6 +192,7 @@ export function IncidentDetail({ incidentId }: { incidentId: string }) {
     expectChanges()
     incident.reload()
     activities.reload()
+    comments.reload()
   })
   useAnnounceOthers(incidentId, activities.data, user.id)
 
@@ -373,31 +385,47 @@ export function IncidentDetail({ incidentId }: { incidentId: string }) {
           </Section>
         </div>
 
-        <Section id="incident-timeline" title="Timeline">
-          {activities.data ? (
-            <ActivityTimeline activities={activities.data} />
-          ) : activities.error ? null : (
-            <div aria-busy="true">
-              <span className="sr-only" role="status">
-                Loading timeline
-              </span>
-              <SkeletonText lines={4} />
-            </div>
-          )}
-          {activities.error ? (
-            <Banner
-              variant="error"
-              className={activities.data ? "mt-4" : undefined}
-              action={
-                <Button variant="outline" size="sm" onClick={activities.reload}>
-                  Retry
-                </Button>
-              }
-            >
-              Couldn&apos;t load the timeline.
-            </Banner>
-          ) : null}
-        </Section>
+        <div className="flex flex-col gap-4">
+          <Section id="incident-comments" title="Comments">
+            <IncidentComments
+              // Drafts belong to one incident.
+              key={data.id}
+              incidentId={data.id}
+              comments={comments}
+              viewer={user}
+              onPosted={activities.reload}
+            />
+          </Section>
+          <Section id="incident-timeline" title="Timeline">
+            {activities.data ? (
+              <ActivityTimeline activities={activities.data} />
+            ) : activities.error ? null : (
+              <div aria-busy="true">
+                <span className="sr-only" role="status">
+                  Loading timeline
+                </span>
+                <SkeletonText lines={4} />
+              </div>
+            )}
+            {activities.error ? (
+              <Banner
+                variant="error"
+                className={activities.data ? "mt-4" : undefined}
+                action={
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={activities.reload}
+                  >
+                    Retry
+                  </Button>
+                }
+              >
+                Couldn&apos;t load the timeline.
+              </Banner>
+            ) : null}
+          </Section>
+        </div>
       </div>
     </div>
   )
