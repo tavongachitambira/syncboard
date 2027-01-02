@@ -1,5 +1,6 @@
 import type {
   ActivityResponse,
+  AssignMemberInput,
   CreateIncidentInput,
   CreateServiceInput,
   DashboardResponse,
@@ -116,5 +117,31 @@ export function resolveIncident(incidentId: string): Promise<IncidentResponse> {
     apiFetch<IncidentResponse>(`${incidentPath(incidentId)}/resolve`, {
       method: "POST",
     })
+  )
+}
+
+// Assigning leaves the incident's version alone, so there is nothing to send
+// along: the API refuses someone already assigned, or already removed.
+export function assignMember(
+  incidentId: string,
+  input: AssignMemberInput
+): Promise<IncidentResponse> {
+  return write(() =>
+    apiFetch<IncidentResponse>(`${incidentPath(incidentId)}/assignments`, {
+      method: "POST",
+      body: input,
+    })
+  )
+}
+
+export function unassignMember(
+  incidentId: string,
+  memberId: string
+): Promise<IncidentResponse> {
+  return write(() =>
+    apiFetch<IncidentResponse>(
+      `${incidentPath(incidentId)}/assignments/${encodeURIComponent(memberId)}`,
+      { method: "DELETE" }
+    )
   )
 }

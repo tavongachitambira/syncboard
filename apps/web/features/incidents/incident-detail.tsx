@@ -23,7 +23,9 @@ import { ActivityTimeline } from "./activity-timeline"
 import { expectChanges, getIncident, listActivities, listServices } from "./api"
 import { describeError, formatDateTime } from "./format"
 import { IncidentActions } from "./incident-actions"
-import { Assignees } from "./incident-table"
+import { IncidentAssignees } from "./incident-assignees"
+import { IncidentTitle } from "./incident-title"
+import { canRespond } from "./permissions"
 import { useAnnounceOthers } from "./use-announce-others"
 import { useLiveIncident } from "./use-live-incident"
 
@@ -143,9 +145,6 @@ function Details({
   return (
     <dl className="flex flex-col gap-2.5">
       <Fact label="Service">{serviceName}</Fact>
-      <Fact label="Assignees">
-        <Assignees assignees={incident.assignees} />
-      </Fact>
       <Fact label="Opened">
         <Moment iso={incident.createdAt} />
       </Fact>
@@ -202,6 +201,37 @@ export function IncidentDetail({ incidentId }: { incidentId: string }) {
     if (failure.outdated) refresh()
   }
 
+  // A rename reports under its own field, next to what was typed.
+  function onRenameFailed(error: unknown): string {
+    const failure = explainFailure(error)
+    const code = error instanceof ApiError ? error.code : undefined
+    // Unless the incident was resolved: the field closes, so the page says it.
+    setNotice(
+      code === ErrorCode.INCIDENT_ALREADY_RESOLVED ? failure.notice : null
+    )
+    if (failure.outdated) refresh()
+    return code === ErrorCode.CONFLICT
+      ? "The incident changed in the meantime. Save again to use your title."
+      : describeError(error)
+  }
+
+  function onAssigneeFailed(error: unknown) {
+    const code = error instanceof ApiError ? error.code : undefined
+    // Someone added or removed that person first.
+    if (code === "ALREADY_ASSIGNED" || code === "ASSIGNMENT_NOT_FOUND") {
+      setNotice({
+        variant: "warning",
+        title: "The assignees had already changed",
+        message: "The latest list is shown now.",
+      })
+      refresh()
+      return
+    }
+    onFailed(error)
+    // That person has left the organization, so the list here is old too.
+    if (code === ErrorCode.MEMBER_NOT_FOUND) refresh()
+  }
+
   if (
     incident.error instanceof ApiError &&
     incident.error.code === ErrorCode.INCIDENT_NOT_FOUND
@@ -248,20 +278,22 @@ export function IncidentDetail({ incidentId }: { incidentId: string }) {
 
   const serviceName =
     services.data?.find((service) => service.id === data.serviceId)?.name ?? "—"
+  // A resolved incident is closed to everyone; viewers can't change any.
+  const canEdit = data.status !== "RESOLVED" && canRespond(user.role)
 
   return (
     <div className="flex flex-col gap-4">
       <BackToList />
 
       <header className="flex flex-wrap items-start justify-between gap-3">
-        <div className="flex min-w-0 flex-col gap-2">
-          <h1
-            ref={heading}
-            tabIndex={-1}
-            className="rounded-sm text-xl font-semibold tracking-tight break-words focus-ring"
-          >
-            {data.title}
-          </h1>
+        <div className="flex min-w-0 flex-1 basis-72 flex-col items-start gap-1">
+          <IncidentTitle
+            incident={data}
+            canEdit={canEdit}
+            headingRef={heading}
+            onSaved={onSaved}
+            onFailed={onRenameFailed}
+          />
           <div className="flex flex-wrap items-center gap-3">
             <SeverityBadge severity={data.severity} />
             <StatusBadge status={data.status} />
@@ -312,12 +344,21 @@ export function IncidentDetail({ incidentId }: { incidentId: string }) {
           <Section id="incident-details" title="Details">
             <Details incident={data} serviceName={serviceName} />
           </Section>
+          <Section id="incident-assignees" title="Assignees">
+            <IncidentAssignees
+              incident={data}
+              userId={user.id}
+              canEdit={canEdit}
+              onSaved={onSaved}
+              onFailed={onAssigneeFailed}
+            />
+          </Section>
           <Section id="incident-response" title="Response">
             {data.status === "RESOLVED" ? (
               <p className="text-muted-foreground">
                 This incident is resolved. It can no longer be changed.
               </p>
-            ) : user.role === "VIEWER" ? (
+            ) : !canEdit ? (
               <p className="text-muted-foreground">
                 You have view-only access, so you can&apos;t change this
                 incident.

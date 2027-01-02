@@ -1,7 +1,13 @@
 "use client"
 
 import * as React from "react"
-import { CheckIcon, CircleAlertIcon, PencilIcon, XIcon } from "lucide-react"
+import {
+  CheckIcon,
+  CircleAlertIcon,
+  PencilIcon,
+  TriangleAlertIcon,
+  XIcon,
+} from "lucide-react"
 
 import { cn } from "@workspace/ui/lib/utils"
 import { Button } from "@workspace/ui/components/button"
@@ -27,6 +33,10 @@ import { Spinner } from "@workspace/ui/components/spinner"
  *  - mode "click": click to edit (typos are cheap: titles, labels, cells).
  *    mode "explicit": an Edit button opens the editor with Save / Cancel (typos are costly:
  *    anything that notifies people or feeds billing). A stray click edits nothing.
+ *  - Shared data: if the value changes while the editor is open (someone else edited it),
+ *    the editor says so and leaving the field no longer saves. Only a deliberate Save or
+ *    Enter replaces the newer value. A field nobody typed in just closes.
+ *  - readOnly shows the same text with no way to edit it (no permission, record closed).
  */
 export const INLINE_EDIT_BLUR: "save" | "discard" = "save"
 
@@ -44,6 +54,8 @@ function InlineEdit({
   validate,
   textClassName,
   className,
+  readOnly = false,
+  renderText,
 }: {
   value: string
   /** Persist the new value. Reject with an Error whose message says why. */
@@ -59,10 +71,14 @@ function InlineEdit({
   /** Typography for both the text and the editor, so they match exactly. */
   textClassName?: string
   className?: string
+  readOnly?: boolean
+  /** Wraps the text where it is read, e.g. in a heading. Unused when the text is the button. */
+  renderText?: (text: string) => React.ReactNode
 }) {
   const id = React.useId()
   const [editing, setEditing] = React.useState(false)
   const [draft, setDraft] = React.useState(value)
+  const [openedWith, setOpenedWith] = React.useState(value)
   const [error, setError] = React.useState<string | null>(null)
   const [saving, setSaving] = React.useState(false)
   const [optimistic, setOptimistic] = React.useState<{ base: string; text: string } | null>(null)
@@ -76,6 +92,8 @@ function InlineEdit({
   // The optimistic text only applies while the prop still holds the value it was based on;
   // once the parent updates the prop (to anything), the prop wins.
   const shown = optimistic && optimistic.base === value ? optimistic.text : value
+  const open = editing && !readOnly
+  const changedUnderneath = open && value !== openedWith && value !== draft.trim()
 
   React.useEffect(() => {
     if (!editing) return
@@ -93,6 +111,7 @@ function InlineEdit({
 
   function begin() {
     setDraft(shown)
+    setOpenedWith(shown)
     setError(null)
     setEditing(true)
   }
@@ -141,17 +160,18 @@ function InlineEdit({
   }
 
   const errorId = error ? `${id}-error` : undefined
+  const changedId = changedUnderneath ? `${id}-changed` : undefined
   const text = shown === "" ? placeholder : shown
 
   return (
     <div
       ref={root}
       data-slot="inline-edit"
-      data-editing={editing ? "true" : undefined}
+      data-editing={open ? "true" : undefined}
       aria-busy={saving || undefined}
       className={cn("group/inline relative min-w-0", className)}
     >
-      {editing ? (
+      {open ? (
         <>
           <div className="grid w-full">
             <span
@@ -169,7 +189,7 @@ function InlineEdit({
               enterKeyHint="done"
               aria-label={label}
               aria-invalid={error ? true : undefined}
-              aria-describedby={errorId}
+              aria-describedby={[errorId, changedId].filter(Boolean).join(" ") || undefined}
               onChange={(event) =>
                 setDraft(
                   multiline ? event.target.value : event.target.value.replace(/\r?\n/g, " ")
@@ -188,7 +208,10 @@ function InlineEdit({
               }}
               onBlur={(event) => {
                 if (root.current?.contains(event.relatedTarget as Node | null)) return
-                if (INLINE_EDIT_BLUR === "save") void commit(false)
+                // Nothing typed: just close, so old text is never written over newer text.
+                if (draft.trim() === openedWith) cancel(false)
+                else if (changedUnderneath) return
+                else if (INLINE_EDIT_BLUR === "save") void commit(false)
                 else cancel(false)
               }}
               className={cn(
@@ -199,7 +222,20 @@ function InlineEdit({
               )}
             />
           </div>
-          {mode === "explicit" ? (
+          {changedUnderneath ? (
+            <p
+              id={changedId}
+              role="alert"
+              className="mt-1.5 flex items-start gap-1.5 text-xs text-foreground"
+            >
+              <TriangleAlertIcon aria-hidden="true" className="mt-px size-3.5 shrink-0 text-warning" />
+              <span>
+                This {value === "" ? "was cleared" : `changed to “${value}”`} while you were editing.
+                Save to replace it, or cancel to keep it.
+              </span>
+            </p>
+          ) : null}
+          {mode === "explicit" || changedUnderneath ? (
             <div className="mt-2 flex items-center gap-2">
               <Button
                 size="sm"
@@ -234,7 +270,7 @@ function InlineEdit({
             </p>
           ) : null}
         </>
-      ) : mode === "click" ? (
+      ) : mode === "click" && !readOnly ? (
         <button
           ref={(element) => {
             trigger.current = element
@@ -264,27 +300,36 @@ function InlineEdit({
         </button>
       ) : (
         <div
-          className={cn(BOX, "border-transparent", shown === "" && "text-muted-foreground italic", textClassName)}
+          className={cn(
+            BOX,
+            "border-transparent",
+            // The button is 44px wide on touch: keep the text clear of it.
+            !readOnly && "pointer-coarse:pe-13",
+            shown === "" && "text-muted-foreground italic",
+            textClassName
+          )}
         >
-          {text}
+          {renderText ? renderText(text) : text}
           {saving ? (
             <Spinner
               delayed
-              className="absolute end-10 top-1/2 -translate-y-1/2 text-muted-foreground"
+              className="absolute end-10 top-1/2 -translate-y-1/2 text-muted-foreground pointer-coarse:end-13"
             />
           ) : null}
-          <Button
-            ref={(element) => {
-              trigger.current = element
-            }}
-            variant="ghost"
-            size="icon-sm"
-            aria-label={`Edit ${label}`}
-            onClick={begin}
-            className="absolute end-1 top-1/2 -translate-y-1/2 text-muted-foreground"
-          >
-            <PencilIcon />
-          </Button>
+          {readOnly ? null : (
+            <Button
+              ref={(element) => {
+                trigger.current = element
+              }}
+              variant="ghost"
+              size="icon-sm"
+              aria-label={`Edit ${label}`}
+              onClick={begin}
+              className="absolute end-1 top-1/2 -translate-y-1/2 text-muted-foreground"
+            >
+              <PencilIcon />
+            </Button>
+          )}
         </div>
       )}
     </div>

@@ -167,8 +167,9 @@ export function IncidentActions({
             <AlertDialogHeader>
               <AlertDialogTitle>Resolve this incident?</AlertDialogTitle>
               <AlertDialogDescription>
-                A resolved incident is closed for good: its status, severity and
-                assignees can&apos;t be changed, and it can&apos;t be reopened.
+                A resolved incident is closed for good: its title, status,
+                severity and assignees can&apos;t be changed, and it can&apos;t
+                be reopened.
               </AlertDialogDescription>
             </AlertDialogHeader>
             <AlertDialogFooter>
