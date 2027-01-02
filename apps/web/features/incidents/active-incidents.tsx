@@ -17,6 +17,7 @@ import { describeError } from "./format"
 import { IncidentTable } from "./incident-table"
 import { NewIncidentButton } from "./new-incident-button"
 import { canRespond } from "./permissions"
+import { useNewIncidents } from "./use-new-incidents"
 
 // "12 active, 2 critical". The counters are kept up to date by events and can
 // trail the list by a moment, so they never say less than what is shown.
@@ -40,6 +41,7 @@ export function ActiveIncidents() {
   const dashboard = useResource("dashboard", getDashboard)
   const refreshing = useDeferredBusy(dashboard.pending)
   const data = dashboard.data
+  useNewIncidents(dashboard.reload)
 
   const serviceNames = useMemo(
     () =>

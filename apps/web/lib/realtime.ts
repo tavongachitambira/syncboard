@@ -1,6 +1,7 @@
-import { io } from "socket.io-client"
+import { io, type Socket } from "socket.io-client"
 import {
   SocketEvents,
+  type IncidentSnapshot,
   type SocketAck,
   type SocketMessage,
 } from "@workspace/shared"
@@ -45,23 +46,23 @@ const INCIDENT_CHANGES = [
   SocketEvents.INCIDENT_COMMENT_DELETED,
 ]
 
+// What came of asking to be sent something, after connecting.
+type Answer = "subscribed" | "no-answer" | "refused"
+
 /**
- * Follows one incident on the socket server, through dropped networks, server
- * restarts and expired tokens.
- *
- * `onChange` means what is on screen may be out of date: something happened, or
- * may have while nobody was listening. Missed events are never replayed, so the
- * caller reads the current state from the API.
- *
- * Returns the function that stops following.
+ * One connection to the socket server, kept up through dropped networks, server
+ * restarts and expired tokens. `subscribe` runs after every connect; once it
+ * answers "subscribed", events will arrive and `onSubscribed` is called.
  */
-export function followIncident(
-  incidentId: string,
-  {
-    onChange,
-    onState,
-  }: { onChange: () => void; onState: (state: LiveState) => void }
-): () => void {
+function keepConnected({
+  subscribe,
+  onSubscribed,
+  onState = () => {},
+}: {
+  subscribe: (socket: Socket, answer: (result: Answer) => void) => void
+  onSubscribed: () => void
+  onState?: (state: LiveState) => void
+}): { socket: Socket; close: () => void } {
   // The access-token cookie is what authenticates the connection.
   const socket = io(SOCKET_URL, { path: "/socket", withCredentials: true })
   // Failures in a row, of any kind: decides what the reader is told.
@@ -70,15 +71,7 @@ export function followIncident(
   // Network failures are left out, as socket.io paces those itself.
   let retries = 0
   let retry: number | undefined
-  let settle: number | undefined
   let stopped = false
-
-  function changed() {
-    settle ??= window.setTimeout(() => {
-      settle = undefined
-      onChange()
-    }, SETTLE_MS)
-  }
 
   function lost() {
     if (stopped) return
@@ -98,45 +91,151 @@ export function followIncident(
   }
 
   socket.on("connect", () => {
-    socket
-      .timeout(JOIN_TIMEOUT_MS)
-      .emit(
-        SocketEvents.INCIDENT_JOIN,
-        { incidentId },
-        (timedOut: Error | null, ack?: SocketAck) => {
-          // A dropped connection also fails a waiting join. `lost` has that
-          // case, and disconnecting here would end socket.io's own retrying.
-          if (stopped || !socket.connected) return
-          if (timedOut || !ack) {
-            failures += 1
-            socket.disconnect()
-            return
-          }
-          // A refusal won't change by asking again.
-          if (!ack.success) return onState("offline")
-          failures = 0
-          retries = 0
-          onState("live")
-          // Whatever happened before joining was never sent here.
-          changed()
-        }
-      )
+    subscribe(socket, (result) => {
+      // A dropped connection also fails a waiting request. `lost` has that
+      // case, and disconnecting here would end socket.io's own retrying.
+      if (stopped || !socket.connected) return
+      if (result === "no-answer") {
+        failures += 1
+        socket.disconnect()
+        return
+      }
+      // A refusal won't change by asking again.
+      if (result === "refused") return onState("offline")
+      failures = 0
+      retries = 0
+      onState("live")
+      onSubscribed()
+    })
   })
   socket.on("disconnect", lost)
   socket.on("connect_error", () => {
     failures += 1
     lost()
   })
+
+  return {
+    socket,
+    close() {
+      stopped = true
+      window.clearTimeout(retry)
+      socket.disconnect()
+    },
+  }
+}
+
+// Turns a burst of calls into one, shortly after the first.
+function settled(run: () => void): { call: () => void; cancel: () => void } {
+  let timer: number | undefined
+  return {
+    call() {
+      timer ??= window.setTimeout(() => {
+        timer = undefined
+        run()
+      }, SETTLE_MS)
+    },
+    cancel() {
+      window.clearTimeout(timer)
+    },
+  }
+}
+
+/**
+ * Follows one incident.
+ *
+ * `onChange` means what is on screen may be out of date: something happened, or
+ * may have while nobody was listening. Missed events are never replayed, so the
+ * caller reads the current state from the API.
+ *
+ * Returns the function that stops following.
+ */
+export function followIncident(
+  incidentId: string,
+  {
+    onChange,
+    onState,
+  }: { onChange: () => void; onState: (state: LiveState) => void }
+): () => void {
+  const changed = settled(onChange)
+  const connection = keepConnected({
+    subscribe(socket, answer) {
+      socket
+        .timeout(JOIN_TIMEOUT_MS)
+        .emit(
+          SocketEvents.INCIDENT_JOIN,
+          { incidentId },
+          (timedOut: Error | null, ack?: SocketAck) => {
+            if (timedOut || !ack) return answer("no-answer")
+            answer(ack.success ? "subscribed" : "refused")
+          }
+        )
+    },
+    // Whatever happened before joining was never sent here.
+    onSubscribed: changed.call,
+    onState,
+  })
   for (const event of INCIDENT_CHANGES) {
-    socket.on(event, (message: SocketMessage) => {
-      if (message.resourceId === incidentId) changed()
+    connection.socket.on(event, (message: SocketMessage) => {
+      if (message.resourceId === incidentId) changed.call()
     })
   }
 
   return () => {
-    stopped = true
-    window.clearTimeout(retry)
-    window.clearTimeout(settle)
-    socket.disconnect()
+    changed.cancel()
+    connection.close()
+  }
+}
+
+export type OrganizationNews = {
+  // Incidents declared since the last report.
+  declared: readonly IncidentSnapshot[]
+  // The connection was down for a while: anything may have happened.
+  reconnected: boolean
+}
+
+/**
+ * Follows what the organization's room announces about incidents: new ones.
+ * Changes to an existing incident go only to its own room.
+ *
+ * `onChange` is also called after every connect, with nothing declared, as
+ * missed events are never replayed.
+ *
+ * Returns the function that stops following.
+ */
+export function followOrganization(
+  onChange: (news: OrganizationNews) => void
+): () => void {
+  // By id, so an event delivered twice counts once.
+  const declared = new Map<string, IncidentSnapshot>()
+  let connectedBefore = false
+  let reconnected = false
+
+  const report = settled(() => {
+    const news = { declared: [...declared.values()], reconnected }
+    declared.clear()
+    reconnected = false
+    onChange(news)
+  })
+  const connection = keepConnected({
+    // The server puts every connection in its organization's room by itself.
+    subscribe: (_socket, answer) => answer("subscribed"),
+    onSubscribed() {
+      reconnected ||= connectedBefore
+      connectedBefore = true
+      report.call()
+    },
+  })
+  connection.socket.on(
+    SocketEvents.INCIDENT_CREATED,
+    (message: SocketMessage) => {
+      const incident = message.data as IncidentSnapshot
+      declared.set(incident.id, incident)
+      report.call()
+    }
+  )
+
+  return () => {
+    report.cancel()
+    connection.close()
   }
 }

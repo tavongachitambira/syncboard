@@ -27,6 +27,10 @@ export async function blockLiveUpdates(page: Page): Promise<void> {
   await page.route(`${SOCKET_URL}/**`, (route) => route.abort())
 }
 
+export async function restoreLiveUpdates(page: Page): Promise<void> {
+  await page.unroute(`${SOCKET_URL}/**`)
+}
+
 export async function choose(
   page: Page,
   select: string,

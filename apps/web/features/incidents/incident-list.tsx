@@ -47,6 +47,7 @@ import { describeError } from "./format"
 import { IncidentTable } from "./incident-table"
 import { NewIncidentButton } from "./new-incident-button"
 import { canRespond } from "./permissions"
+import { useNewIncidents } from "./use-new-incidents"
 
 const ALL = "all"
 const SEARCH_DELAY_MS = 300
@@ -134,6 +135,7 @@ export function IncidentList() {
     listIncidents(new URLSearchParams(apiQuery))
   )
   const services = useResource("services", listServices)
+  useNewIncidents(page.reload)
 
   const serviceNames = useMemo(
     () =>
