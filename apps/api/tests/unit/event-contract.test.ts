@@ -150,6 +150,14 @@ describe("the realtime contract with the web client", () => {
     "auth.logout": null,
   }
 
+  // These also tell the organization which incident changed.
+  const announced = [
+    "incident.updated",
+    "incident.resolved",
+    "incident.assignment.created",
+    "incident.assignment.removed",
+  ]
+
   it("lists every event type", () => {
     expect(Object.keys(routing).sort()).toEqual([...contractTypes].sort())
   })
@@ -161,11 +169,22 @@ describe("the realtime contract with the web client", () => {
       expect(actions.filter((action) => action.kind === "emit")).toEqual([])
       return
     }
-    expect(actions).toHaveLength(1)
-    expect(actions[0]).toMatchObject({
-      kind: "emit",
-      event: expected[0],
-      room: expected[1],
+    expect(
+      actions.map((action) =>
+        action.kind === "emit" ? [action.event, action.room] : action.kind
+      )
+    ).toEqual(
+      announced.includes(type)
+        ? [expected, [SocketEvents.INCIDENT_CHANGED, organization]]
+        : [expected]
+    )
+  })
+
+  it.each(announced)("%s tells the organization only the id", (type) => {
+    const note = routeToSockets(event(type))[1]
+
+    expect(note?.kind === "emit" && note.message.data).toEqual({
+      incidentId: "00000000-0000-4000-8000-000000000003",
     })
   })
 

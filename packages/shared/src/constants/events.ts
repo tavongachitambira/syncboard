@@ -19,6 +19,9 @@ export const SocketEvents = {
 
   // ── Organization room ─────────────────────────────────────────────────────
   INCIDENT_CREATED: "incident.created",
+  // Something a list of incidents shows has changed. Carries only the id; the
+  // detail goes to the incident's own room.
+  INCIDENT_CHANGED: "incident.changed",
   MEMBER_INVITED: "member.invited",
   NOTIFICATION_CREATED: "notification.created",
 

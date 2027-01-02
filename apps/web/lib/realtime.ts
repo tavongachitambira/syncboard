@@ -31,6 +31,8 @@ const OFFLINE_AFTER = 3
 const JOIN_TIMEOUT_MS = 5_000
 // One change arrives as several events; they are collected into one.
 const SETTLE_MS = 200
+// A list hears about every incident, so it is read again less eagerly.
+const LIST_SETTLE_MS = 1_000
 
 // The events that mean an incident on screen is out of date.
 const INCIDENT_CHANGES = [
@@ -125,14 +127,17 @@ function keepConnected({
 }
 
 // Turns a burst of calls into one, shortly after the first.
-function settled(run: () => void): { call: () => void; cancel: () => void } {
+function settled(
+  run: () => void,
+  wait = SETTLE_MS
+): { call: () => void; cancel: () => void } {
   let timer: number | undefined
   return {
     call() {
       timer ??= window.setTimeout(() => {
         timer = undefined
         run()
-      }, SETTLE_MS)
+      }, wait)
     },
     cancel() {
       window.clearTimeout(timer)
@@ -189,52 +194,75 @@ export function followIncident(
 export type OrganizationNews = {
   // Incidents declared since the last report.
   declared: readonly IncidentSnapshot[]
+  // An incident was edited or resolved, or its assignees changed.
+  changed: boolean
   // The connection was down for a while: anything may have happened.
   reconnected: boolean
 }
 
 /**
- * Follows what the organization's room announces about incidents: new ones.
- * Changes to an existing incident go only to its own room.
+ * Follows what the organization's room announces about incidents: new ones, and
+ * that existing ones have changed.
  *
- * `onChange` is also called after every connect, with nothing declared, as
- * missed events are never replayed.
+ * `onChange` is also called after every connect, with nothing to tell, as
+ * missed events are never replayed. A burst of news makes one call, and a
+ * hidden tab gets it when it is next shown.
  *
  * Returns the function that stops following.
  */
 export function followOrganization(
-  onChange: (news: OrganizationNews) => void
+  onChange: (news: OrganizationNews) => void,
+  onState?: (state: LiveState) => void
 ): () => void {
   // By id, so an event delivered twice counts once.
   const declared = new Map<string, IncidentSnapshot>()
+  let changed = false
   let connectedBefore = false
   let reconnected = false
+  // Something has happened that has not been reported yet.
+  let due = false
 
-  const report = settled(() => {
-    const news = { declared: [...declared.values()], reconnected }
+  function flush() {
+    if (!due || document.visibilityState === "hidden") return
+    due = false
+    const news = { declared: [...declared.values()], changed, reconnected }
     declared.clear()
+    changed = false
     reconnected = false
     onChange(news)
-  })
+  }
+  const report = settled(flush, LIST_SETTLE_MS)
+  function note() {
+    due = true
+    report.call()
+  }
+
   const connection = keepConnected({
     // The server puts every connection in its organization's room by itself.
     subscribe: (_socket, answer) => answer("subscribed"),
     onSubscribed() {
       reconnected ||= connectedBefore
       connectedBefore = true
-      report.call()
+      note()
     },
+    onState,
   })
   connection.socket.on(
     SocketEvents.INCIDENT_CREATED,
     (message: SocketMessage) => {
       const incident = message.data as IncidentSnapshot
       declared.set(incident.id, incident)
-      report.call()
+      note()
     }
   )
+  connection.socket.on(SocketEvents.INCIDENT_CHANGED, () => {
+    changed = true
+    note()
+  })
+  document.addEventListener("visibilitychange", flush)
 
   return () => {
+    document.removeEventListener("visibilitychange", flush)
     report.cancel()
     connection.close()
   }

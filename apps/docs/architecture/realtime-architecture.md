@@ -179,6 +179,7 @@ organization:{organizationId}
 Used for:
 
 - New incidents
+- Which incidents have changed
 - Member invitations
 
 ---
@@ -256,8 +257,12 @@ Emitted to the `organization:{organizationId}` room.
 ```
 incident.created
 
+incident.changed
+
 member.invited
 ```
+
+`incident.changed` is for screens that list many incidents. It follows `incident.updated`, `incident.resolved`, `incident.assignment.created` and `incident.assignment.removed`, which still go to the incident's own room, and carries only the incident id: clients read the new state from the API. Comments and timeline entries don't send it. It has the same `eventId` as the event it follows, so a client that receives both tells them apart by name.
 
 The `member.invited` message carries the invitation id and role, never the invitee's email address.
 

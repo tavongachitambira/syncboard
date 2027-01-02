@@ -15,9 +15,10 @@ import { useResource } from "@/hooks/use-resource"
 import { getDashboard } from "./api"
 import { describeError } from "./format"
 import { IncidentTable } from "./incident-table"
+import { LiveBadge } from "./live-badge"
 import { NewIncidentButton } from "./new-incident-button"
 import { canRespond } from "./permissions"
-import { useNewIncidents } from "./use-new-incidents"
+import { useLiveIncidentList } from "./use-live-incident-list"
 
 // "12 active, 2 critical". The counters are kept up to date by events and can
 // trail the list by a moment, so they never say less than what is shown.
@@ -41,7 +42,7 @@ export function ActiveIncidents() {
   const dashboard = useResource("dashboard", getDashboard)
   const refreshing = useDeferredBusy(dashboard.pending)
   const data = dashboard.data
-  useNewIncidents(dashboard.reload)
+  const live = useLiveIncidentList(dashboard.reload)
 
   const serviceNames = useMemo(
     () =>
@@ -117,10 +118,13 @@ export function ActiveIncidents() {
       aria-busy={dashboard.pending}
       className="flex flex-col gap-3"
     >
-      <div className="flex items-center justify-between gap-3">
-        <h2 id="active-incidents" className="text-base font-semibold">
-          Active incidents
-        </h2>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex items-center gap-3">
+          <h2 id="active-incidents" className="text-base font-semibold">
+            Active incidents
+          </h2>
+          <LiveBadge state={live} />
+        </div>
         <div className="flex gap-2">
           <Button
             variant="outline"

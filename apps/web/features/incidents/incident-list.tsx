@@ -45,9 +45,10 @@ import {
 } from "./filters"
 import { describeError } from "./format"
 import { IncidentTable } from "./incident-table"
+import { LiveBadge } from "./live-badge"
 import { NewIncidentButton } from "./new-incident-button"
 import { canRespond } from "./permissions"
-import { useNewIncidents } from "./use-new-incidents"
+import { useLiveIncidentList } from "./use-live-incident-list"
 
 const ALL = "all"
 const SEARCH_DELAY_MS = 300
@@ -97,11 +98,20 @@ const SEVERITY_OPTIONS = Object.values(Severity).map((value) => ({
 
 // The title and the Refresh button, plus the frame shown while the page's
 // JavaScript reads the address bar.
-function ListHeader({ action }: { action?: ReactNode }) {
+function ListHeader({
+  status,
+  action,
+}: {
+  status?: ReactNode
+  action?: ReactNode
+}) {
   return (
     <header className="flex flex-wrap items-start justify-between gap-3">
       <div className="flex flex-col gap-1">
-        <h1 className="text-xl font-semibold tracking-tight">Incidents</h1>
+        <div className="flex flex-wrap items-center gap-3">
+          <h1 className="text-xl font-semibold tracking-tight">Incidents</h1>
+          {status}
+        </div>
         <p className="text-sm text-muted-foreground">
           Search, filter and open your organization&apos;s incidents.
         </p>
@@ -135,7 +145,7 @@ export function IncidentList() {
     listIncidents(new URLSearchParams(apiQuery))
   )
   const services = useResource("services", listServices)
-  useNewIncidents(page.reload)
+  const live = useLiveIncidentList(page.reload)
 
   const serviceNames = useMemo(
     () =>
@@ -283,6 +293,7 @@ export function IncidentList() {
   return (
     <div className="flex flex-col gap-4">
       <ListHeader
+        status={<LiveBadge state={live} />}
         action={
           <div className="flex gap-2">
             <Button

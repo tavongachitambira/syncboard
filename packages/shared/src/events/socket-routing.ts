@@ -68,6 +68,28 @@ function toIncidentRoom(
   )
 }
 
+// For changes that screens listing many incidents show: the event for the
+// incident's own room, then a note to the organization that the incident
+// changed. The note carries only the id, and the eventId of the event it
+// comes from.
+function toIncidentAndOrganization(
+  event: SocketEvent,
+  source: Source,
+  incidentId: string,
+  data: unknown
+): readonly SocketAction[] {
+  return [
+    ...toIncidentRoom(event, source, incidentId, data),
+    ...emit(
+      Rooms.organization(source.organizationId),
+      SocketEvents.INCIDENT_CHANGED,
+      source,
+      incidentId,
+      { incidentId }
+    ),
+  ]
+}
+
 // Visitor: the routing table from domain events to rooms. Event names are the
 // ones in constants/events.ts; the room carries the scope. Types without a
 // socket event (service changes, auth events) are listed explicitly so that
@@ -82,7 +104,7 @@ export const socketRoutingVisitor: EventVisitor<readonly SocketAction[]> = {
       e.payload.incident
     ),
   "incident.updated": (e) =>
-    toIncidentRoom(
+    toIncidentAndOrganization(
       SocketEvents.INCIDENT_UPDATED,
       e,
       e.payload.incident.id,
@@ -103,21 +125,21 @@ export const socketRoutingVisitor: EventVisitor<readonly SocketAction[]> = {
       e.payload
     ),
   "incident.resolved": (e) =>
-    toIncidentRoom(
+    toIncidentAndOrganization(
       SocketEvents.INCIDENT_RESOLVED,
       e,
       e.payload.incident.id,
       e.payload
     ),
   "incident.assignment.created": (e) =>
-    toIncidentRoom(
+    toIncidentAndOrganization(
       SocketEvents.INCIDENT_ASSIGNMENT_CREATED,
       e,
       e.payload.incidentId,
       e.payload
     ),
   "incident.assignment.removed": (e) =>
-    toIncidentRoom(
+    toIncidentAndOrganization(
       SocketEvents.INCIDENT_ASSIGNMENT_REMOVED,
       e,
       e.payload.incidentId,

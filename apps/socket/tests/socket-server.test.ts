@@ -166,6 +166,39 @@ describe("socket server", () => {
       ).toBe(false)
     })
 
+    it("tells members not following an incident only that it changed", async () => {
+      const organizationId = uuid()
+      const member = await h.connect(user({ organizationId }))
+      const following = await h.connect(user({ organizationId }))
+      const outsider = await h.connect(user())
+      const incident = incidentSnapshot({ organizationId, title: "Private" })
+      await following.ack(INCIDENT_JOIN, { incidentId: incident.id })
+
+      const event = buildEvent(
+        "incident.updated",
+        { incident, changes: ["title"] },
+        { organizationId, aggregateId: incident.id }
+      )
+      await h.publish(event)
+      await h.settle(organizationId, member, following)
+      await h.settle(outsider.who.organizationId, outsider)
+
+      const note = {
+        eventId: event.id,
+        timestamp: event.occurredAt,
+        organizationId,
+        resourceId: incident.id,
+        data: { incidentId: incident.id },
+      }
+      expect(member.named(SocketEvents.INCIDENT_CHANGED)).toEqual([note])
+      expect(member.named(SocketEvents.INCIDENT_UPDATED)).toEqual([])
+      expect(JSON.stringify(member.received)).not.toContain("Private")
+      // In both rooms: one of each.
+      expect(following.named(SocketEvents.INCIDENT_CHANGED)).toEqual([note])
+      expect(following.named(SocketEvents.INCIDENT_UPDATED)).toHaveLength(1)
+      expect(outsider.named(SocketEvents.INCIDENT_CHANGED)).toEqual([])
+    })
+
     it("announces an invitation without any email address", async () => {
       const organizationId = uuid()
       const member = await h.connect(user({ organizationId }))

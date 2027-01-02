@@ -10,6 +10,7 @@ import {
   buildEvent,
   incidentSnapshot,
   notificationSnapshot,
+  person,
   uuid,
 } from "@workspace/shared/testing"
 import pino from "pino"
@@ -115,6 +116,35 @@ describe("event bridge", () => {
     ])
     // Not the bare incident id: that name would be shared by organizations.
     expect(gateway.emitted[0]?.room).toContain(organizationId)
+  })
+
+  it("tells the organization which incident changed, after its own room", async () => {
+    const organizationId = uuid()
+    const incidentId = uuid()
+    const event = buildEvent(
+      "incident.assignment.removed",
+      { incidentId, assignee: person() },
+      { organizationId, aggregateId: incidentId }
+    )
+
+    await publish(event)
+    await broker.idle()
+
+    expect(gateway.emitted.map((entry) => entry.room)).toEqual([
+      Rooms.incident(organizationId, incidentId),
+      Rooms.organization(organizationId),
+    ])
+    expect(gateway.emitted[1]).toEqual({
+      room: Rooms.organization(organizationId),
+      event: SocketEvents.INCIDENT_CHANGED,
+      message: {
+        eventId: event.id,
+        timestamp: event.occurredAt,
+        organizationId,
+        resourceId: incidentId,
+        data: { incidentId },
+      },
+    })
   })
 
   it("addresses a notification to its recipient only", async () => {

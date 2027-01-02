@@ -9,7 +9,6 @@ import { Banner } from "@components/banner"
 import { Button } from "@components/button"
 import { Card, CardContent, CardHeader } from "@components/card"
 import { ErrorState } from "@components/error-state"
-import { SyncPulse } from "@components/presence"
 import { Skeleton, SkeletonText } from "@components/skeleton"
 import { toast } from "@components/sonner"
 import { SeverityBadge, StatusBadge } from "@components/status"
@@ -18,7 +17,6 @@ import { useSession } from "@/features/dashboard/session"
 import { useResource } from "@/hooks/use-resource"
 import { useReveal } from "@/hooks/use-reveal"
 import { ApiError } from "@/lib/api"
-import type { LiveState } from "@/lib/realtime"
 import { ActivityTimeline } from "./activity-timeline"
 import {
   expectChanges,
@@ -32,6 +30,7 @@ import { IncidentActions } from "./incident-actions"
 import { IncidentAssignees } from "./incident-assignees"
 import { IncidentComments } from "./incident-comments"
 import { IncidentTitle } from "./incident-title"
+import { LiveBadge } from "./live-badge"
 import { canRespond } from "./permissions"
 import { useAnnounceOthers } from "./use-announce-others"
 import { useLiveIncident } from "./use-live-incident"
@@ -87,12 +86,6 @@ function explainFailure(error: unknown): {
       message: describeError(error),
     },
   }
-}
-
-// The indicator's own words say "Live" and "Reconnecting".
-const LIVE_LABEL: Partial<Record<LiveState, string>> = {
-  syncing: "Connecting",
-  offline: "Live updates off",
 }
 
 function BackToList() {
@@ -312,7 +305,7 @@ export function IncidentDetail({ incidentId }: { incidentId: string }) {
           </div>
         </div>
         <div className="flex items-center gap-3">
-          <SyncPulse state={live} label={LIVE_LABEL[live]} />
+          <LiveBadge state={live} />
           <Button
             variant="outline"
             size="sm"

@@ -85,6 +85,20 @@ export class Api {
     return this.send("POST", `/incidents/${id}/resolve`)
   }
 
+  async assign(incidentId: string, role: Role): Promise<IncidentResponse> {
+    return this.send("POST", `/incidents/${incidentId}/assignments`, {
+      memberId: await this.memberId(role),
+    })
+  }
+
+  async unassign(incidentId: string, role: Role): Promise<IncidentResponse> {
+    const memberId = await this.memberId(role)
+    return this.send(
+      "DELETE",
+      `/incidents/${incidentId}/assignments/${memberId}`
+    )
+  }
+
   comments(incidentId: string): Promise<CommentResponse[]> {
     return this.send("GET", `/incidents/${incidentId}/comments`)
   }
